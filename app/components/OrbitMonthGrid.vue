@@ -1,0 +1,89 @@
+<script setup lang="ts">
+import { ChevronLeft, ChevronRight } from '@lucide/vue'
+import type { OrbitEvent } from '../data/models'
+import { isDateKey, monthStart, monthWeeks, shiftMonth } from '../utils/orbit-dates'
+import { layoutOrbitWeek } from '../utils/orbit-grid'
+
+const props = defineProps<{
+  month: string
+  today: string
+  selected: readonly string[]
+  events?: readonly OrbitEvent[]
+  blockedDate?: string
+}>()
+const emit = defineEmits<{ move: [month: string]; select: [date: string]; today: []; event: [event: OrbitEvent] }>()
+const { t, count, format } = useOrbitText()
+const dates = computed(() => monthWeeks(props.month))
+const weekdays = computed(() => dates.value[1]!.map(day => format(day, { weekday: 'short' })))
+const selectedDates = computed(() => new Set(props.selected))
+const weeks = computed(() => dates.value.map(days => {
+  const layout = props.events ? layoutOrbitWeek(days, props.events) : undefined
+  return { days, segments: layout?.segments ?? [], overflow: layout?.overflow ?? [] }
+}))
+
+function move(offset: number) {
+  const next = shiftMonth(props.month, offset)
+  if (isDateKey(next)) emit('move', next)
+}
+
+function label(date: string) {
+  return isDateKey(date) ? format(date, { dateStyle: 'full' }) : t('unavailable')
+}
+</script>
+
+<template>
+  <div class="orbit-month" :class="{ 'orbit-picker': !events }">
+    <div class="orbit-month-controls">
+      <button class="round-control" type="button" :aria-label="t('previousMonth')" @click="move(-1)"><ChevronLeft aria-hidden="true" /></button>
+      <h2 aria-live="polite">{{ format(month, { year: 'numeric', month: 'long' }) }}</h2>
+      <button class="round-control" type="button" :aria-label="t('nextMonth')" @click="move(1)"><ChevronRight aria-hidden="true" /></button>
+      <button v-if="events" class="text-control orbit-today" type="button" @click="emit('today')">{{ t('today') }}</button>
+    </div>
+    <div class="orbit-month-grid">
+      <div class="orbit-weekdays" aria-hidden="true">
+        <span v-for="day in weekdays" :key="day">{{ day }}</span>
+      </div>
+      <div v-for="week in weeks" :key="week.days[0]" class="orbit-week">
+        <div
+          v-for="(day, column) in week.days"
+          :key="day"
+          class="orbit-day-cell"
+          :class="{ 'orbit-outside': monthStart(day) !== month, 'orbit-selected': selectedDates.has(day) }"
+          :style="{ gridColumn: column + 1 }"
+        >
+          <button
+            type="button"
+            class="orbit-day"
+            :disabled="day === blockedDate || !isDateKey(day)"
+            :aria-label="label(day)"
+            :aria-current="day === today ? 'date' : undefined"
+            :aria-pressed="selectedDates.has(day)"
+            :data-orbit-date="day"
+            @click="emit('select', day)"
+          ><span>{{ Number(day.slice(-2)) }}</span></button>
+        </div>
+        <button
+          v-for="segment in week.segments"
+          :key="segment.event.id + '-' + segment.start"
+          type="button"
+          class="orbit-bar"
+          :data-color="segment.event.color"
+          :title="segment.event.title"
+          :aria-label="segment.event.title"
+          :style="{ gridColumn: (segment.start + 1) + ' / ' + (segment.end + 2), gridRow: segment.lane + 2 }"
+          @click="emit('event', segment.event)"
+        >{{ segment.event.title }}</button>
+        <template v-for="(total, column) in week.overflow" :key="column">
+          <button
+            v-if="total"
+            type="button"
+            class="orbit-overflow"
+            :style="{ gridColumn: column + 1 }"
+            :aria-label="label(week.days[column]!) + ' ' + count('overflow', total)"
+            @click="emit('select', week.days[column]!)"
+          >{{ count('overflow', total) }}</button>
+        </template>
+      </div>
+    </div>
+  </div>
+</template>

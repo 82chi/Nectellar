@@ -1,0 +1,30 @@
+# Nuxt
+.output/
+.data/
+.nuxt/
+.nitro/
+.cache/
+dist/
+
+# Local dependencies and verification
+node_modules/
+.npm-cache/
+.phase1-tools/
+.phase1-nuxt/
+.artifacts/
+*.log
+
+# Local configuration
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# Deployment settings, credentials and local data
+.vercel/
+*.pem
+*.key
+*.p12
+*.pfx
+/local-data/
+/test-data/

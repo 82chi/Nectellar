@@ -1,0 +1,219 @@
+<script setup lang="ts">
+import { Ellipsis, X } from '@lucide/vue'
+import { getNectellarDatabase } from '../data/database'
+import type { OrbitEvent } from '../data/models'
+import { createOrbitRepository, orbitColors, OrbitConflict, OrbitValidationError } from '../data/orbit'
+import type { OrbitInput, OrbitInputIssue } from '../data/orbit'
+import type { OrbitMessage } from '../i18n/orbit'
+import { monthStart } from '../utils/orbit-dates'
+
+const props = defineProps<{ event?: OrbitEvent; date: string; today: string }>()
+const emit = defineEmits<{ close: []; saved: []; conflict: [] }>()
+const { t, format, time } = useOrbitText()
+const dialog = useTemplateRef('eventDialog')
+const heading = useTemplateRef('dialogHeading')
+const mode = ref<'detail' | 'edit' | 'duplicate' | 'delete'>(props.event ? 'detail' : 'edit')
+const initial: OrbitInput = props.event ? {
+  title: props.event.title, startDate: props.event.startDate, endDate: props.event.endDate,
+  allDay: props.event.allDay, startTime: props.event.startTime, endTime: props.event.endTime,
+  color: props.event.color, memo: props.event.memo,
+} : {
+  title: '', startDate: props.date, endDate: props.date, allDay: true,
+  startTime: null, endTime: null, color: 'blue', memo: '',
+}
+const draft = reactive({
+  ...initial, startTime: initial.startTime ?? '', endTime: initial.endTime ?? '',
+})
+const originalDraft = JSON.stringify(draft)
+const saving = ref(false)
+const error = ref<OrbitMessage | null>(null)
+const copyMonth = ref(monthStart(props.event?.startDate ?? props.date))
+const copyDates = ref<string[]>([])
+
+const issueMessages = {
+  title: 'invalidTitle', date: 'invalidDate', dateOrder: 'invalidDateOrder',
+  startTime: 'invalidStartTime', endTime: 'invalidEndTime', timeOrder: 'invalidTimeOrder',
+  color: 'invalidColor', memo: 'invalidMemo',
+} as const satisfies Record<OrbitInputIssue, OrbitMessage>
+
+const title = computed(() => {
+  if (mode.value === 'edit') return props.event ? t('edit') : t('add')
+  if (mode.value === 'delete') return t('confirmDelete')
+  if (mode.value === 'duplicate') return t('duplicate')
+  return t('detail')
+})
+
+onMounted(() => dialog.value?.showModal())
+watch(mode, async () => {
+  error.value = null
+  await nextTick()
+  heading.value?.focus()
+})
+
+function allowDismiss() {
+  return !saving.value && (mode.value !== 'edit' || JSON.stringify(draft) === originalDraft || window.confirm(t('discard')))
+}
+
+function close(saved = false) {
+  dialog.value?.close()
+  if (saved) emit('saved')
+  else emit('close')
+}
+
+function dismiss() {
+  if (allowDismiss()) close()
+}
+
+function cancelMode() {
+  if (!allowDismiss()) return
+  if (!props.event || mode.value === 'detail') close()
+  else {
+    if (mode.value === 'edit') {
+      Object.assign(draft, initial, { startTime: initial.startTime ?? '', endTime: initial.endTime ?? '' })
+    }
+    mode.value = 'detail'
+  }
+}
+
+onBeforeRouteLeave(() => allowDismiss())
+
+function pickCopyDate(date: string) {
+  if (saving.value || date === props.event?.startDate) return
+  copyDates.value = copyDates.value.includes(date)
+    ? copyDates.value.filter(item => item !== date)
+    : [...copyDates.value, date].sort()
+}
+
+async function persist(operation: () => Promise<unknown>) {
+  if (saving.value) return
+  saving.value = true
+  error.value = null
+  try {
+    await operation()
+    close(true)
+  } catch (reason) {
+    if (reason instanceof OrbitConflict) {
+      error.value = 'conflict'
+      emit('conflict')
+    } else if (reason instanceof OrbitValidationError) {
+      error.value = mode.value === 'duplicate' ? 'invalidCopy' : issueMessages[reason.issue]
+    } else {
+      error.value = 'saveError'
+    }
+  } finally {
+    saving.value = false
+  }
+}
+
+function save() {
+  return persist(() => {
+    const input: OrbitInput = {
+      ...draft,
+      startTime: draft.allDay ? null : draft.startTime || null,
+      endTime: draft.allDay ? null : draft.endTime || null,
+    }
+    const repository = createOrbitRepository(getNectellarDatabase())
+    return props.event ? repository.update(props.event, input) : repository.add(input)
+  })
+}
+
+function duplicate() {
+  const source = props.event
+  if (source && copyDates.value.length) {
+    void persist(() => createOrbitRepository(getNectellarDatabase()).duplicate(source, copyDates.value))
+  }
+}
+
+function remove() {
+  const source = props.event
+  if (source) void persist(() => createOrbitRepository(getNectellarDatabase()).remove(source))
+}
+</script>
+
+<template>
+  <dialog ref="eventDialog" class="settings-dialog orbit-dialog" aria-labelledby="orbit-dialog-heading" @cancel.prevent="dismiss">
+    <div class="orbit-dialog-content">
+      <div class="orbit-dialog-header">
+        <h2 id="orbit-dialog-heading" ref="dialogHeading" tabindex="-1">{{ title }}</h2>
+        <details v-if="mode === 'detail' && event" class="orbit-menu">
+          <summary class="round-control" :aria-label="t('actions')"><Ellipsis aria-hidden="true" /></summary>
+          <div class="orbit-menu-panel">
+            <button type="button" @click="mode = 'duplicate'">{{ t('duplicate') }}</button>
+            <button type="button" @click="mode = 'edit'">{{ t('edit') }}</button>
+            <button type="button" class="orbit-danger" @click="mode = 'delete'">{{ t('delete') }}</button>
+          </div>
+        </details>
+        <button class="round-control" type="button" :aria-label="t('close')" :disabled="saving" @click="dismiss"><X aria-hidden="true" /></button>
+      </div>
+
+      <div v-if="mode === 'detail' && event" class="orbit-detail">
+        <h3 class="orbit-event-title"><span class="orbit-color-mark" :data-color="event.color" aria-hidden="true" />{{ event.title }}</h3>
+        <dl>
+          <dt>{{ t('startDate') }}</dt><dd>{{ format(event.startDate, { dateStyle: 'long' }) }}</dd>
+          <dt>{{ t('endDate') }}</dt><dd>{{ format(event.endDate, { dateStyle: 'long' }) }}</dd>
+          <dt>{{ t('time') }}</dt><dd>{{ time(event) }}</dd>
+          <dt>{{ t('color') }}</dt><dd>{{ t(event.color) }}</dd>
+        </dl>
+        <div v-if="event.memo" class="orbit-memo">
+          <h4>{{ t('memo') }}</h4>
+          <p>{{ event.memo }}</p>
+        </div>
+      </div>
+
+      <form v-else-if="mode === 'edit'" class="orbit-form" novalidate @submit.prevent="save">
+        <fieldset class="orbit-form-fields" :disabled="saving">
+          <label>{{ t('title') }}<input v-model="draft.title" name="title" required autofocus></label>
+          <div class="orbit-form-pair">
+            <label>{{ t('startDate') }}<input v-model="draft.startDate" type="date" name="startDate" required></label>
+            <label>{{ t('endDate') }}<input v-model="draft.endDate" type="date" name="endDate" :min="draft.startDate" required></label>
+          </div>
+          <label class="orbit-all-day"><input v-model="draft.allDay" type="checkbox"> {{ t('allDay') }}</label>
+          <div v-if="!draft.allDay" class="orbit-form-pair">
+            <label>{{ t('startTime') }}<input v-model="draft.startTime" type="time" name="startTime" required></label>
+            <label>{{ t('endTime') }} ({{ t('optional') }})<input v-model="draft.endTime" type="time" name="endTime"></label>
+          </div>
+          <fieldset class="orbit-colors">
+            <legend>{{ t('color') }}</legend>
+            <label v-for="color in orbitColors" :key="color" class="orbit-color-choice" :data-color="color">
+              <input v-model="draft.color" type="radio" name="color" :value="color">
+              <span class="orbit-color-mark" aria-hidden="true" />{{ t(color) }}
+            </label>
+          </fieldset>
+          <label>{{ t('memo') }} ({{ t('optional') }})<textarea v-model="draft.memo" name="memo" rows="3" /></label>
+        </fieldset>
+        <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
+        <div class="dialog-actions">
+          <button class="text-control" type="button" :disabled="saving" @click="cancelMode">{{ t('cancel') }}</button>
+          <button class="primary-control" type="submit" :disabled="saving">{{ t(saving ? 'saving' : 'save') }}</button>
+        </div>
+      </form>
+
+      <template v-else-if="mode === 'duplicate' && event">
+        <p class="orbit-copy-hint">{{ t('copyHint') }}</p>
+        <fieldset :disabled="saving">
+          <OrbitMonthGrid
+            :month="copyMonth" :today="today" :selected="copyDates" :blocked-date="event.startDate"
+            @move="copyMonth = $event" @select="pickCopyDate"
+          />
+        </fieldset>
+        <ul v-if="copyDates.length" class="orbit-copy-dates" :aria-label="t('selection')">
+          <li v-for="day in copyDates" :key="day">{{ format(day, { year: 'numeric', month: 'short', day: 'numeric' }) }}</li>
+        </ul>
+        <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
+        <div class="dialog-actions">
+          <button class="text-control" type="button" :disabled="saving" @click="cancelMode">{{ t('cancel') }}</button>
+          <button class="primary-control" type="button" :disabled="saving || !copyDates.length" @click="duplicate">{{ t(saving ? 'saving' : 'duplicate') }}</button>
+        </div>
+      </template>
+
+      <template v-else-if="mode === 'delete' && event">
+        <p class="orbit-delete-title">{{ event.title }}</p>
+        <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
+        <div class="dialog-actions">
+          <button class="text-control" type="button" :disabled="saving" @click="cancelMode">{{ t('cancel') }}</button>
+          <button class="text-control orbit-danger" type="button" :disabled="saving" @click="remove">{{ t(saving ? 'saving' : 'delete') }}</button>
+        </div>
+      </template>
+    </div>
+  </dialog>
+</template>

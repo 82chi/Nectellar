@@ -1,0 +1,19 @@
+import tailwindcss from '@tailwindcss/vite'
+
+export default defineNuxtConfig({
+  compatibilityDate: '2025-07-15',
+  ssr: false,
+  devtools: { enabled: false },
+  css: ['~/assets/css/main.css', '~/assets/css/orbit.css', '~/assets/css/shredder.css'],
+  vite: { plugins: [tailwindcss()] },
+  typescript: { strict: true },
+  app: {
+    head: {
+      title: 'Nectellar',
+      titleTemplate: '%s',
+      meta: [
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
+      ],
+    },
+  },
+})
