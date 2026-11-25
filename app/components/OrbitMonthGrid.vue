@@ -2,7 +2,7 @@
 import { ChevronLeft, ChevronRight } from '@lucide/vue'
 import type { OrbitEvent } from '../data/models'
 import { isDateKey, monthStart, monthWeeks, shiftMonth } from '../utils/orbit-dates'
-import { layoutOrbitWeek } from '../utils/orbit-grid'
+import { layoutOrbitWeek, orbitLanes } from '../utils/orbit-grid'
 
 const props = defineProps<{
   month: string
@@ -11,13 +11,33 @@ const props = defineProps<{
   events?: readonly OrbitEvent[]
   blockedDate?: string
 }>()
-const emit = defineEmits<{ move: [month: string]; select: [date: string]; today: []; event: [event: OrbitEvent] }>()
+const emit = defineEmits<{ move: [month: string]; select: [date: string]; today: []; event: [event: OrbitEvent]; overflow: [date: string] }>()
 const { t, count, format } = useOrbitText()
 const dates = computed(() => monthWeeks(props.month))
 const weekdays = computed(() => dates.value[1]!.map(day => format(day, { weekday: 'short' })))
 const selectedDates = computed(() => new Set(props.selected))
+const monthGrid = useTemplateRef('monthGrid')
+const weekdayRow = useTemplateRef('weekdayRow')
+const lanes = ref(orbitLanes)
+let resize: ResizeObserver | undefined
+
+function fitWeekLanes() {
+  if (!props.events || !monthGrid.value || !weekdayRow.value) return
+  const compact = window.matchMedia('(width < 40rem)').matches
+  const weekHeight = (monthGrid.value.clientHeight - weekdayRow.value.offsetHeight) / dates.value.length
+  lanes.value = compact ? Math.min(orbitLanes, Math.max(1, Math.floor((weekHeight - 34) / 12))) : orbitLanes
+}
+
+onMounted(() => {
+  if (!props.events || !monthGrid.value) return
+  fitWeekLanes()
+  resize = new ResizeObserver(fitWeekLanes)
+  resize.observe(monthGrid.value)
+})
+onBeforeUnmount(() => resize?.disconnect())
+watch(dates, fitWeekLanes, { flush: 'post' })
 const weeks = computed(() => dates.value.map(days => {
-  const layout = props.events ? layoutOrbitWeek(days, props.events) : undefined
+  const layout = props.events ? layoutOrbitWeek(days, props.events, lanes.value) : undefined
   return { days, segments: layout?.segments ?? [], overflow: layout?.overflow ?? [] }
 }))
 
@@ -39,8 +59,8 @@ function label(date: string) {
       <button class="round-control" type="button" :aria-label="t('nextMonth')" @click="move(1)"><ChevronRight aria-hidden="true" /></button>
       <button v-if="events" class="text-control orbit-today" type="button" @click="emit('today')">{{ t('today') }}</button>
     </div>
-    <div class="orbit-month-grid">
-      <div class="orbit-weekdays" aria-hidden="true">
+    <div ref="monthGrid" class="orbit-month-grid" :style="{ '--orbit-lanes': lanes }">
+      <div ref="weekdayRow" class="orbit-weekdays" aria-hidden="true">
         <span v-for="day in weekdays" :key="day">{{ day }}</span>
       </div>
       <div v-for="week in weeks" :key="week.days[0]" class="orbit-week">
@@ -80,7 +100,7 @@ function label(date: string) {
             class="orbit-overflow"
             :style="{ gridColumn: column + 1 }"
             :aria-label="label(week.days[column]!) + ' ' + count('overflow', total)"
-            @click="emit('select', week.days[column]!)"
+            aria-haspopup="dialog" @click="emit('overflow', week.days[column]!)"
           >{{ count('overflow', total) }}</button>
         </template>
       </div>

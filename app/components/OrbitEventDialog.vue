@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Ellipsis, X } from '@lucide/vue'
+import { CalendarDays, Ellipsis, X } from '@lucide/vue'
 import { getNectellarDatabase } from '../data/database'
 import type { OrbitEvent } from '../data/models'
 import { createOrbitRepository, orbitColors, OrbitConflict, OrbitValidationError } from '../data/orbit'
 import type { OrbitInput, OrbitInputIssue } from '../data/orbit'
 import type { OrbitMessage } from '../i18n/orbit'
-import { monthStart } from '../utils/orbit-dates'
+import { isDateKey, monthStart } from '../utils/orbit-dates'
 
 const props = defineProps<{ event?: OrbitEvent; date: string; today: string }>()
 const emit = defineEmits<{ close: []; saved: []; conflict: [] }>()
@@ -42,6 +42,10 @@ const title = computed(() => {
   if (mode.value === 'duplicate') return t('duplicate')
   return t('detail')
 })
+
+function shortDate(date: string) {
+  return isDateKey(date) ? format(date, { year: 'numeric', month: '2-digit', day: '2-digit' }) : ''
+}
 
 function fitVisibleViewport() {
   const element = dialog.value
@@ -191,16 +195,23 @@ function remove() {
             <div class="orbit-form-pair">
               <label class="orbit-field">
                 {{ t('startDate') }}
-                <input v-model="draft.startDate" type="date" name="startDate" required>
+                <span class="orbit-date-input">
+                  <span aria-hidden="true"><CalendarDays />{{ shortDate(draft.startDate) }}</span>
+                  <input v-model="draft.startDate" type="date" name="startDate" required>
+                </span>
               </label>
               <label class="orbit-field">
                 {{ t('endDate') }}
-                <input v-model="draft.endDate" type="date" name="endDate" :min="draft.startDate" required>
+                <span class="orbit-date-input">
+                  <span aria-hidden="true"><CalendarDays />{{ shortDate(draft.endDate) }}</span>
+                  <input v-model="draft.endDate" type="date" name="endDate" :min="draft.startDate" required>
+                </span>
               </label>
             </div>
             <label class="orbit-all-day">
-              <input v-model="draft.allDay" type="checkbox">
               {{ t('allDay') }}
+              <input v-model="draft.allDay" class="sr-only" type="checkbox" role="switch">
+              <span class="orbit-switch" aria-hidden="true" />
             </label>
             <div v-if="!draft.allDay" class="orbit-form-pair">
               <label class="orbit-field">
@@ -213,17 +224,17 @@ function remove() {
               </label>
             </div>
             <fieldset class="orbit-colors">
-              <legend>{{ t('color') }}</legend>
+              <legend class="sr-only">{{ t('color') }}</legend>
               <div class="orbit-color-options">
                 <label v-for="color in orbitColors" :key="color" class="orbit-color-choice" :data-color="color">
-                  <input v-model="draft.color" class="sr-only" type="radio" name="color" :value="color">
-                  <span class="orbit-color-mark" aria-hidden="true" />{{ t(color) }}
+                  <input v-model="draft.color" class="sr-only" type="radio" name="color" :value="color" :aria-label="t(color)">
+                  <span class="orbit-color-mark" aria-hidden="true" />
                 </label>
               </div>
             </fieldset>
             <label class="orbit-field">
               {{ t('memo') }} ({{ t('optional') }})
-              <textarea v-model="draft.memo" name="memo" rows="3" />
+              <textarea v-model="draft.memo" name="memo" rows="2" />
             </label>
           </fieldset>
         </div>

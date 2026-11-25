@@ -10,10 +10,10 @@ interface Segment {
   end: number
 }
 
-export function layoutOrbitWeek(days: readonly string[], events: readonly OrbitEvent[]) {
+export function layoutOrbitWeek(days: readonly string[], events: readonly OrbitEvent[], lanes = orbitLanes) {
   const segments: Segment[] = []
   const overflow = days.map(() => 0)
-  const busy = days.map(date => Array<boolean>(orbitLanes).fill(!isDateKey(date)))
+  const busy = days.map(date => Array<boolean>(lanes).fill(!isDateKey(date)))
   const validDays = days.filter(isDateKey)
   if (!validDays.length) return { segments, overflow }
   const candidates = events.map(event => ({ event, last: lastOccupiedDay(event) }))
@@ -28,7 +28,7 @@ export function layoutOrbitWeek(days: readonly string[], events: readonly OrbitE
     while (day < days.length && isDateKey(days[day]) && days[day]! <= last) {
       let bestEnd = day - 1
       let bestLane = -1
-      for (let lane = 0; lane < orbitLanes; lane++) {
+      for (let lane = 0; lane < lanes; lane++) {
         let end = day - 1
         while (end + 1 < days.length && days[end + 1]! <= last && !busy[end + 1]![lane]) end++
         if (end > bestEnd || (end === bestEnd && end >= day && lane === previousLane)) {

@@ -68,6 +68,9 @@ test('bars span weeks and months with exactly three lanes and correct daily over
   assert.deepEqual(segments.filter(s => s.event.id === 'span').map(s => [s.start, s.end]), [[0, 3]])
   assert.deepEqual(segments.filter(s => s.start <= 1 && 1 <= s.end).map(s => s.lane).sort(), [0, 1, 2])
   assert.deepEqual(overflow, [0, 2, 0, 0, 0, 0, 0])
+  const compact = layoutOrbitWeek(days, entries, 1)
+  assert.deepEqual(compact.segments.map(segment => [segment.event.id, segment.start, segment.end]), [['span', 0, 3]])
+  assert.deepEqual(compact.overflow, [0, 4, 0, 0, 0, 0, 0])
   const previousWeek = monthWeeks('2026-11-01')[3]!
   assert.deepEqual(layoutOrbitWeek(previousWeek, [span]).segments.map(s => [s.start, s.end]), [[6, 6]])
   for (const [position, day] of days.entries()) {
