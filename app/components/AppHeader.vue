@@ -38,7 +38,7 @@ function switchTheme() {
 
 <template>
   <header class="app-header">
-    <div class="header-content" :class="{ 'header-content--tasks': searchTasks }">
+    <div class="header-content">
       <NuxtLink to="/" class="wordmark">
         <svg aria-hidden="true" viewBox="0 0 24 24" class="brand-mark" fill="currentColor">
           <path d="M12 0c1.5 7.9 4.1 10.5 12 12-7.9 1.5-10.5 4.1-12 12C10.5 16.1 7.9 13.5 0 12 7.9 10.5 10.5 7.9 12 0Z" />

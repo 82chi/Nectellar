@@ -13,7 +13,8 @@
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck",
-    "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/*.test.ts"
+    "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/*.test.ts",
+    "test:mobile": "node tests/mobile-ui.browser.mjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.77.0",
@@ -26,6 +27,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/sortablejs": "^1.15.9",
     "fake-indexeddb": "^6.2.8",
+    "playwright-core": "1.65.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~5.9.3",
     "vue-tsc": "^3.3.14"

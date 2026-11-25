@@ -21,6 +21,13 @@ npm run typecheck
 npm run build
 ```
 
+WebKit のモバイル表示を検証する場合は、開発サーバーを起動した状態で次を実行します。検証ごとに新しいブラウザーコンテキストを使用します。別の環境を検証するときは `MOBILE_TEST_URL` を指定してください。
+
+```sh
+npx playwright-core install webkit
+npm run test:mobile
+```
+
 ## Phase 1 の表示
 
 - 言語、テーマ、天気の地点は再読み込み後も保持します。設定から地点名と緯度・経度を指定すると、Open-Meteo で取得できた天気を表示します。

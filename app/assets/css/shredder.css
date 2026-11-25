@@ -14,6 +14,7 @@
   box-shadow: var(--shadow);
 }
 .shredder-heading-icon svg { width: 1.65rem; height: 1.65rem; }
+.shredder-heading > div { min-width: 0; overflow-wrap: anywhere; }
 .shredder-heading h1, .shredder-page-title { font-size: clamp(1.95rem, 8vw, 2.65rem); }
 .shredder-heading p { margin-top: .18rem; color: var(--muted); font-size: .88rem; }
 

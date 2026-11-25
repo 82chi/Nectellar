@@ -43,7 +43,28 @@ const title = computed(() => {
   return t('detail')
 })
 
-onMounted(() => dialog.value?.showModal())
+function fitVisibleViewport() {
+  const element = dialog.value
+  const viewport = window.visualViewport
+  if (!element || !viewport) return
+  const keyboardInset = viewport.scale === 1 ? Math.max(0, window.innerHeight - viewport.height) : 0
+  const top = keyboardInset ? viewport.offsetTop : 0
+  element.toggleAttribute('data-compact-viewport', keyboardInset > 0 && viewport.height < 360)
+  element.style.setProperty('--orbit-viewport-top', `${top}px`)
+  element.style.setProperty('--orbit-viewport-bottom', `${Math.max(0, keyboardInset - top)}px`)
+  element.style.setProperty('--orbit-viewport-height', keyboardInset ? `${viewport.height}px` : '100dvh')
+}
+
+onMounted(() => {
+  dialog.value?.showModal()
+  fitVisibleViewport()
+  window.visualViewport?.addEventListener('resize', fitVisibleViewport)
+  window.visualViewport?.addEventListener('scroll', fitVisibleViewport)
+})
+onUnmounted(() => {
+  window.visualViewport?.removeEventListener('resize', fitVisibleViewport)
+  window.visualViewport?.removeEventListener('scroll', fitVisibleViewport)
+})
 watch(mode, async () => {
   error.value = null
   await nextTick()
@@ -134,7 +155,7 @@ function remove() {
   <dialog ref="eventDialog" class="settings-dialog orbit-dialog" :class="{ 'orbit-dialog--form': mode === 'edit' }" aria-labelledby="orbit-dialog-heading" @cancel.prevent="dismiss">
     <div class="orbit-dialog-content">
       <div class="orbit-dialog-header">
-        <h2 id="orbit-dialog-heading" ref="dialogHeading" tabindex="-1">{{ title }}</h2>
+        <h2 id="orbit-dialog-heading" ref="dialogHeading" tabindex="-1" autofocus>{{ title }}</h2>
         <details v-if="mode === 'detail' && event" class="orbit-menu">
           <summary class="round-control" :aria-label="t('actions')"><Ellipsis aria-hidden="true" /></summary>
           <div class="orbit-menu-panel">
@@ -165,7 +186,7 @@ function remove() {
           <fieldset class="orbit-form-fields" :disabled="saving">
             <label class="orbit-field">
               {{ t('title') }}
-              <input v-model="draft.title" name="title" required autofocus>
+              <input v-model="draft.title" name="title" required>
             </label>
             <div class="orbit-form-pair">
               <label class="orbit-field">

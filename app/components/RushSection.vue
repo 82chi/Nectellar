@@ -213,17 +213,17 @@ onBeforeUnmount(() => {
           <Plus aria-hidden="true" />
         </button>
       </div>
-    </div>
-    <div v-show="searchOpen" id="rush-search" class="search-field rush-search" role="search" aria-labelledby="rush-heading">
-      <Search aria-hidden="true" />
-      <input
-        ref="searchInput"
-        v-model="query"
-        type="search"
-        :aria-label="t('searchLabel')"
-        :placeholder="t('searchPlaceholder')"
-        @keydown.esc.stop="toggleSearch"
-      >
+      <div v-show="searchOpen" id="rush-search" class="search-field rush-search" role="search" aria-labelledby="rush-heading">
+        <Search aria-hidden="true" />
+        <input
+          ref="searchInput"
+          v-model="query"
+          type="search"
+          :aria-label="t('searchLabel')"
+          :placeholder="t('searchPlaceholder')"
+          @keydown.esc.stop="toggleSearch"
+        >
+      </div>
     </div>
     <p v-if="error" class="form-error rush-message" role="alert">{{ label(error) }}</p>
     <span class="sr-only" role="status">{{ announcement }}</span>

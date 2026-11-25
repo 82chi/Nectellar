@@ -119,7 +119,7 @@ button:disabled { cursor: default; }
   gap: .4rem;
 }
 
-.header-actions { grid-area: actions; }
+.header-actions { grid-area: actions; min-width: 0; }
 .header-actions .round-control { padding-inline: .55rem; }
 
 .round-control {
@@ -197,6 +197,7 @@ button:disabled { cursor: default; }
 
 .home {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: clamp(1.9rem, 6vw, 2.65rem);
   padding-top: clamp(.65rem, 3vw, 1.65rem);
@@ -304,19 +305,24 @@ button:disabled { cursor: default; }
 
 .rush-section { min-width: 0; }
 
-.rush-heading,
 .rush-heading-label {
   display: flex;
   align-items: center;
   gap: .65rem;
 }
 
-.rush-heading { justify-content: space-between; margin-bottom: .85rem; }
+.rush-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .65rem;
+  margin-bottom: .85rem;
+}
 .rush-heading-label { padding-inline-start: .3rem; }
 .rush-heading-label svg { width: 1.45rem; height: 1.45rem; }
 .rush-heading .section-name { font-size: clamp(1.85rem, 8vw, 2.25rem); }
 .rush-add { border-radius: .8rem; }
-.rush-search { margin-bottom: .85rem; }
+.rush-search { grid-column: 1 / -1; min-width: 0; }
 .rush-add:disabled, .rush-handle:disabled { color: var(--subtle); }
 
 .rush-grid {
@@ -458,9 +464,28 @@ a.rush-card-link:hover { background: var(--surface-soft); }
 
 @media (max-width: 22rem) {
   :root { --page-gutter: .75rem; }
-  .header-content--tasks { grid-template-areas: "brand brand" "actions actions"; }
   .summary-toggle { gap: .6rem; }
   .summary-heading { padding-left: .55rem; }
+}
+
+@media (max-width: 27rem) {
+  .header-content {
+    column-gap: 4px;
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+  .header-actions { gap: 3px; }
+  .header-actions .round-control { flex: 0 0 44px; min-width: 44px; padding-inline: 0; }
+  .header-actions .language-control { gap: 2px; }
+  .header-actions .language-control svg { width: 12px; height: 12px; flex: none; }
+  .wordmark {
+    min-width: 0;
+    max-width: 100%;
+    gap: 4px;
+    font-size: clamp(18px, calc(8vw - 6px), 1.7rem);
+  }
+  .wordmark span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .brand-mark { width: .7em; height: .7em; }
 }
 
 @media (min-width: 40rem) {
