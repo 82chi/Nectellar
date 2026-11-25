@@ -225,29 +225,65 @@ button.orbit-agenda-row:hover { background: var(--surface-soft); }
 .orbit-memo p { padding: .65rem; border-radius: .65rem; background: var(--surface-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 .orbit-delete-title { overflow-wrap: anywhere; white-space: pre-wrap; }
 
-.orbit-form, .orbit-form-fields { display: grid; gap: .75rem; min-width: 0; }
-.orbit-form-fields label { display: grid; min-width: 0; gap: .25rem; font-size: .875rem; }
-.orbit-form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+.orbit-form,
+.orbit-form-fields,
+.orbit-form-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .7rem;
+  min-width: 0;
+}
 
-.orbit-form input:not([type="checkbox"], [type="radio"]), .orbit-form textarea {
+.orbit-dialog--form[open] { display: flex; flex-direction: column; overflow: hidden; }
+.orbit-dialog--form .orbit-dialog-content { grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.orbit-form { grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.orbit-form-scroll { overflow-y: auto; scrollbar-width: thin; margin-inline: -.35rem; padding: .35rem; }
+
+.orbit-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; min-width: 0; }
+.orbit-field, .orbit-all-day, .orbit-colors { font-size: .875rem; }
+
+.orbit-field input,
+.orbit-field textarea {
+  display: block;
   width: 100%;
   min-width: 0;
-  min-height: 2.65rem;
-  padding: .36rem .5rem;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: .45rem .65rem;
   border: 1px solid var(--input-line);
-  border-radius: .55rem;
+  border-radius: .65rem;
   background: var(--surface);
   color: var(--text);
   font-size: 1rem;
 }
 
-.orbit-form textarea { resize: vertical; }
-.orbit-form-fields .orbit-all-day { display: flex; align-items: center; gap: .5rem; min-height: 2.4rem; }
-.orbit-form [type="checkbox"], .orbit-form [type="radio"] { accent-color: var(--text); }
-.orbit-colors { display: flex; flex-wrap: wrap; gap: .4rem; }
-.orbit-colors legend { margin-bottom: .3rem; font-size: .875rem; }
-.orbit-colors .orbit-color-choice { display: flex; align-items: center; gap: .25rem; min-height: 2.5rem; padding-inline: .4rem; border: 1px solid var(--line); border-radius: .55rem; }
-.orbit-color-choice .orbit-color-mark { align-self: center; width: .58rem; height: .58rem; min-height: 0; }
+.orbit-field input::-webkit-date-and-time-value { min-width: 0; text-align: start; }
+.orbit-field textarea { min-height: 5.4rem; resize: vertical; }
+.orbit-all-day { display: flex; align-items: center; justify-self: start; gap: .55rem; min-height: 2.75rem; cursor: pointer; }
+.orbit-all-day input { width: 1.05rem; height: 1.05rem; accent-color: var(--text); }
+.orbit-colors { min-width: 0; }
+.orbit-colors legend { margin-bottom: .3rem; }
+.orbit-color-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.orbit-color-choice {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .35rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding-inline: .2rem;
+  border: 1px solid var(--input-line);
+  border-radius: .65rem;
+  cursor: pointer;
+}
+.orbit-color-choice:has(input:checked) {
+  border-color: var(--focus);
+  background: var(--surface-soft);
+  font-weight: 650;
+}
+.orbit-color-choice:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.orbit-color-choice .orbit-color-mark { align-self: center; width: .6rem; height: .6rem; min-height: 0; }
+.orbit-form-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .orbit-dialog button:disabled, .orbit-add:disabled { opacity: .5; }
 
 .orbit-picker .orbit-month-controls { grid-template-columns: auto minmax(0, 1fr) auto; }
@@ -258,7 +294,12 @@ button.orbit-agenda-row:hover { background: var(--surface-soft); }
 .orbit-copy-dates { display: flex; flex-wrap: wrap; gap: .3rem; max-height: 6rem; overflow: auto; }
 .orbit-copy-dates li { padding: .2rem .43rem; border-radius: .45rem; background: var(--surface-soft); font-size: .82rem; }
 
+@media (min-width: 23rem) {
+  .orbit-form-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+}
+
 @media (min-width: 40rem) {
+  .orbit-form-actions { grid-template-columns: repeat(2, minmax(6.5rem, auto)); }
   .home.orbit-page { gap: 1.15rem; padding-top: 1rem; }
   .orbit-month-controls, .orbit-day-agenda, .orbit-dialog-content { padding: .95rem; }
   .orbit-week {

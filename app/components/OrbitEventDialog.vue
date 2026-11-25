@@ -131,7 +131,7 @@ function remove() {
 </script>
 
 <template>
-  <dialog ref="eventDialog" class="settings-dialog orbit-dialog" aria-labelledby="orbit-dialog-heading" @cancel.prevent="dismiss">
+  <dialog ref="eventDialog" class="settings-dialog orbit-dialog" :class="{ 'orbit-dialog--form': mode === 'edit' }" aria-labelledby="orbit-dialog-heading" @cancel.prevent="dismiss">
     <div class="orbit-dialog-content">
       <div class="orbit-dialog-header">
         <h2 id="orbit-dialog-heading" ref="dialogHeading" tabindex="-1">{{ title }}</h2>
@@ -161,28 +161,53 @@ function remove() {
       </div>
 
       <form v-else-if="mode === 'edit'" class="orbit-form" novalidate @submit.prevent="save">
-        <fieldset class="orbit-form-fields" :disabled="saving">
-          <label>{{ t('title') }}<input v-model="draft.title" name="title" required autofocus></label>
-          <div class="orbit-form-pair">
-            <label>{{ t('startDate') }}<input v-model="draft.startDate" type="date" name="startDate" required></label>
-            <label>{{ t('endDate') }}<input v-model="draft.endDate" type="date" name="endDate" :min="draft.startDate" required></label>
-          </div>
-          <label class="orbit-all-day"><input v-model="draft.allDay" type="checkbox"> {{ t('allDay') }}</label>
-          <div v-if="!draft.allDay" class="orbit-form-pair">
-            <label>{{ t('startTime') }}<input v-model="draft.startTime" type="time" name="startTime" required></label>
-            <label>{{ t('endTime') }} ({{ t('optional') }})<input v-model="draft.endTime" type="time" name="endTime"></label>
-          </div>
-          <fieldset class="orbit-colors">
-            <legend>{{ t('color') }}</legend>
-            <label v-for="color in orbitColors" :key="color" class="orbit-color-choice" :data-color="color">
-              <input v-model="draft.color" type="radio" name="color" :value="color">
-              <span class="orbit-color-mark" aria-hidden="true" />{{ t(color) }}
+        <div class="orbit-form-scroll">
+          <fieldset class="orbit-form-fields" :disabled="saving">
+            <label class="orbit-field">
+              {{ t('title') }}
+              <input v-model="draft.title" name="title" required autofocus>
+            </label>
+            <div class="orbit-form-pair">
+              <label class="orbit-field">
+                {{ t('startDate') }}
+                <input v-model="draft.startDate" type="date" name="startDate" required>
+              </label>
+              <label class="orbit-field">
+                {{ t('endDate') }}
+                <input v-model="draft.endDate" type="date" name="endDate" :min="draft.startDate" required>
+              </label>
+            </div>
+            <label class="orbit-all-day">
+              <input v-model="draft.allDay" type="checkbox">
+              {{ t('allDay') }}
+            </label>
+            <div v-if="!draft.allDay" class="orbit-form-pair">
+              <label class="orbit-field">
+                {{ t('startTime') }}
+                <input v-model="draft.startTime" type="time" name="startTime" required>
+              </label>
+              <label class="orbit-field">
+                {{ t('endTime') }} ({{ t('optional') }})
+                <input v-model="draft.endTime" type="time" name="endTime">
+              </label>
+            </div>
+            <fieldset class="orbit-colors">
+              <legend>{{ t('color') }}</legend>
+              <div class="orbit-color-options">
+                <label v-for="color in orbitColors" :key="color" class="orbit-color-choice" :data-color="color">
+                  <input v-model="draft.color" class="sr-only" type="radio" name="color" :value="color">
+                  <span class="orbit-color-mark" aria-hidden="true" />{{ t(color) }}
+                </label>
+              </div>
+            </fieldset>
+            <label class="orbit-field">
+              {{ t('memo') }} ({{ t('optional') }})
+              <textarea v-model="draft.memo" name="memo" rows="3" />
             </label>
           </fieldset>
-          <label>{{ t('memo') }} ({{ t('optional') }})<textarea v-model="draft.memo" name="memo" rows="3" /></label>
-        </fieldset>
+        </div>
         <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
-        <div class="dialog-actions">
+        <div class="dialog-actions orbit-form-actions">
           <button class="text-control" type="button" :disabled="saving" @click="cancelMode">{{ t('cancel') }}</button>
           <button class="primary-control" type="submit" :disabled="saving">{{ t(saving ? 'saving' : 'save') }}</button>
         </div>

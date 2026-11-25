@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, Zap } from '@lucide/vue'
+import { Plus, Search, X, Zap } from '@lucide/vue'
 import Sortable from 'sortablejs'
 import { getNectellarDatabase } from '../data/database'
 import type { RushEntry } from '../data/models'
@@ -12,7 +12,10 @@ const { t } = usePreferences()
 const label = useRushText()
 const entries = shallowRef<RushEntry[]>([])
 const status = ref<'loading' | 'ready' | 'error'>('loading')
-const query = useState('rush-query', () => '')
+const query = ref('')
+const searchOpen = ref(false)
+const searchButton = useTemplateRef('searchButton')
+const searchInput = useTemplateRef('searchInput')
 const busy = ref(false)
 const dragging = ref(false)
 const editor = shallowRef<{ entry?: RushEntry } | null>(null)
@@ -26,6 +29,17 @@ let channel: BroadcastChannel | undefined
 let original: string[] = []
 let blockUntil = 0
 let generation = 0
+
+async function toggleSearch() {
+  searchOpen.value = !searchOpen.value
+  if (!searchOpen.value) {
+    query.value = ''
+    searchButton.value?.focus()
+    return
+  }
+  await nextTick()
+  searchInput.value?.focus()
+}
 
 function repository() {
   return createRushRepository(getNectellarDatabase())
@@ -182,9 +196,34 @@ onBeforeUnmount(() => {
         <Zap aria-hidden="true" />
         <h2 id="rush-heading" class="section-name">Rush</h2>
       </div>
-      <button class="round-control rush-add" type="button" :disabled="status !== 'ready' || busy || dragging" :aria-label="t('rushAdd')" @click="editor = {}">
-        <Plus aria-hidden="true" />
-      </button>
+      <div class="rush-actions">
+        <button
+          ref="searchButton"
+          class="round-control"
+          type="button"
+          :aria-label="t(searchOpen ? 'closeSearch' : 'searchLabel')"
+          :aria-expanded="searchOpen"
+          aria-controls="rush-search"
+          @click="toggleSearch"
+        >
+          <X v-if="searchOpen" aria-hidden="true" />
+          <Search v-else aria-hidden="true" />
+        </button>
+        <button class="round-control rush-add" type="button" :disabled="status !== 'ready' || busy || dragging" :aria-label="t('rushAdd')" @click="editor = {}">
+          <Plus aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+    <div v-show="searchOpen" id="rush-search" class="search-field rush-search" role="search" aria-labelledby="rush-heading">
+      <Search aria-hidden="true" />
+      <input
+        ref="searchInput"
+        v-model="query"
+        type="search"
+        :aria-label="t('searchLabel')"
+        :placeholder="t('searchPlaceholder')"
+        @keydown.esc.stop="toggleSearch"
+      >
     </div>
     <p v-if="error" class="form-error rush-message" role="alert">{{ label(error) }}</p>
     <span class="sr-only" role="status">{{ announcement }}</span>

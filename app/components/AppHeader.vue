@@ -2,19 +2,10 @@
 import { Globe2, Moon, Search, Settings, Sun, X } from '@lucide/vue'
 
 const { preferences, save, saveError, t } = usePreferences()
-const rushQuery = useState('rush-query', () => '')
-const shredderQuery = useState('shredder-query', () => '')
+const taskQuery = useState('shredder-query', () => '')
 const route = useRoute()
 const taskText = useShredderText()
 const searchTasks = computed(() => route.path === '/tasks')
-const canSearch = computed(() => route.path === '/' || searchTasks.value)
-const query = computed({
-  get: () => searchTasks.value ? shredderQuery.value : rushQuery.value,
-  set: (value: string) => {
-    if (searchTasks.value) shredderQuery.value = value
-    else rushQuery.value = value
-  },
-})
 const searchOpen = ref(false)
 const searchButton = useTemplateRef('searchButton')
 const searchInput = useTemplateRef('searchInput')
@@ -23,7 +14,7 @@ const settings = useTemplateRef('settings')
 async function toggleSearch() {
   searchOpen.value = !searchOpen.value
   if (!searchOpen.value) {
-    query.value = ''
+    taskQuery.value = ''
     searchButton.value?.focus()
     return
   }
@@ -33,8 +24,7 @@ async function toggleSearch() {
 
 watch(() => route.path, () => {
   searchOpen.value = false
-  rushQuery.value = ''
-  shredderQuery.value = ''
+  taskQuery.value = ''
 })
 
 function switchLanguage() {
@@ -48,7 +38,7 @@ function switchTheme() {
 
 <template>
   <header class="app-header">
-    <div class="header-content">
+    <div class="header-content" :class="{ 'header-content--tasks': searchTasks }">
       <NuxtLink to="/" class="wordmark">
         <svg aria-hidden="true" viewBox="0 0 24 24" class="brand-mark" fill="currentColor">
           <path d="M12 0c1.5 7.9 4.1 10.5 12 12-7.9 1.5-10.5 4.1-12 12C10.5 16.1 7.9 13.5 0 12 7.9 10.5 10.5 7.9 12 0Z" />
@@ -56,9 +46,7 @@ function switchTheme() {
         <span>Nectellar</span>
       </NuxtLink>
 
-      <WeatherReadout />
-
-      <div class="preference-actions">
+      <div class="header-actions">
         <button class="round-control language-control" type="button" :aria-label="t('changeLanguage')" @click="switchLanguage">
           <Globe2 aria-hidden="true" />
           {{ preferences.language === 'ja' ? 'JP' : 'EN' }}
@@ -67,15 +55,12 @@ function switchTheme() {
           <Moon v-if="preferences.theme === 'light'" aria-hidden="true" />
           <Sun v-else aria-hidden="true" />
         </button>
-      </div>
-
-      <div class="header-actions">
         <button
-          v-if="canSearch"
+          v-if="searchTasks"
           ref="searchButton"
           class="round-control"
           type="button"
-          :aria-label="t(searchOpen ? 'closeSearch' : 'search')"
+          :aria-label="searchOpen ? t('closeSearch') : taskText.t('searchLabel')"
           :aria-expanded="searchOpen"
           aria-controls="nectellar-search"
           @click="toggleSearch"
@@ -88,14 +73,16 @@ function switchTheme() {
         </button>
       </div>
 
-      <div v-show="searchOpen" id="nectellar-search" class="header-search" role="search">
+      <WeatherReadout />
+
+      <div v-if="searchTasks" v-show="searchOpen" id="nectellar-search" class="search-field header-search" role="search">
         <Search aria-hidden="true" />
         <input
           ref="searchInput"
-          v-model="query"
+          v-model="taskQuery"
           type="search"
-          :aria-label="searchTasks ? taskText.t('searchLabel') : t('searchLabel')"
-          :placeholder="searchTasks ? taskText.t('searchPlaceholder') : t('searchPlaceholder')"
+          :aria-label="taskText.t('searchLabel')"
+          :placeholder="taskText.t('searchPlaceholder')"
           @keydown.esc.stop="toggleSearch"
         >
       </div>
