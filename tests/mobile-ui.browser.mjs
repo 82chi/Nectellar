@@ -45,8 +45,9 @@ async function seed(page) {
       for (const [i, title] of ['Long calendar entry '.repeat(10), 'Second event', 'Third event', 'Fourth event'].entries()) {
         tx.objectStore('orbitEvents').add({
           id: 'fixture-' + i, title, startDate: i === 0 ? '2026-01-19' : today,
-          endDate: i === 0 ? '2026-01-26' : today, allDay: true,
-          startTime: null, endTime: null, color: ['blue', 'orange', 'green'][i % 3],
+          endDate: i === 0 ? '2026-01-26' : today, allDay: i !== 3,
+          startTime: i === 3 ? '09:07' : null, endTime: i === 3 ? '10:32' : null,
+          color: ['blue', 'orange', 'green'][i % 3],
           memo: '', createdAt: now, updatedAt: now,
         })
       }
@@ -81,10 +82,18 @@ async function checkHeader(page) {
 
 async function checkForm(form, language, { scrolls = false } = {}) {
   const palette = form.locator('.orbit-color-choice')
-  assert.deepEqual(await palette.evaluateAll(chips => chips.map(chip => chip.dataset.color)), ['blue', 'orange', 'green'])
+  assert.deepEqual(await palette.evaluateAll(chips => chips.map(chip => chip.dataset.color)), ['blue', 'green', 'orange'])
   assert.deepEqual((await palette.allTextContents()).map(text => text.trim()), ['', '', ''])
   assert.equal(await form.locator('.orbit-colors input[aria-label]').count(), 3)
   assert.equal(await form.locator('.orbit-color-choice input:checked').count(), 1)
+  const { frame, segments } = await form.locator('.orbit-color-options').evaluate(strip => ({
+    frame: strip.getBoundingClientRect().toJSON(),
+    segments: [...strip.children].map(chip => chip.getBoundingClientRect().toJSON()),
+  }))
+  assert.ok(segments.every(segment => Math.abs(segment.width - segments[0].width) < 1 && segment.top === segments[0].top))
+  assert.ok(segments.every((segment, i) => i === 0 || Math.abs(segments[i - 1].right - segment.left) < 1))
+
+  assert.ok(Math.abs(segments[0].left - frame.left) <= 1.5 && Math.abs(segments[2].right - frame.right) <= 1.5, JSON.stringify({ frame, segments }))
   const layout = await form.evaluate(element => {
     const scroller = element.querySelector('.orbit-form-scroll')
     const viewport = visualViewport ?? { offsetTop: 0, height: innerHeight }
@@ -92,7 +101,7 @@ async function checkForm(form, language, { scrolls = false } = {}) {
       const r = button.getBoundingClientRect()
       return { width: r.width, height: r.height, bottom: r.bottom, reachable: button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }
     })
-    const widths = [...element.querySelectorAll('.orbit-field input, .orbit-field textarea')].map(field => {
+    const widths = [...element.querySelectorAll('.orbit-field input, .orbit-field select, .orbit-field textarea')].map(field => {
       const bounds = field.getBoundingClientRect()
       const label = field.closest('label').getBoundingClientRect()
       return { width: bounds.width, height: bounds.height, inLabel: bounds.left >= label.left && bounds.right <= label.right + 1 }
@@ -140,6 +149,19 @@ async function scenario(width, height, language, theme) {
     const january = await measure(page)
     assert.equal(january.weeks, 5)
     fits(january)
+    const colors = await page.locator(monthSelector).evaluate(month => {
+      const weekdays = month.querySelectorAll('.orbit-weekdays > span')
+      const cells = month.querySelectorAll('.orbit-week:nth-of-type(3) .orbit-day span')
+      return [weekdays, cells].map(elements => [0, 1, 6].map(i => getComputedStyle(elements[i]).color))
+    })
+    const [[sun, weekday, sat], [sunDate, weekdayDate, satDate]] = colors
+    const rgb = color => color.match(/\d+/g).map(Number)
+    const [sunR, sunG, sunB] = rgb(sun)
+    const [satR, satG, satB] = rgb(sat)
+    assert.ok(sunR > sunG && sunR > sunB && satB > satG && satG > satR)
+    assert.equal(sun, sunDate)
+    assert.equal(sat, satDate)
+    assert.ok(weekday !== sun && weekday !== sat && weekdayDate !== sun && weekdayDate !== sat)
     const date = page.locator('[data-orbit-date="2026-01-21"]')
     const rect = await date.boundingBox()
     await page.touchscreen.tap(rect.x + 3, rect.y + rect.height - 4)
@@ -172,9 +194,16 @@ async function scenario(width, height, language, theme) {
     await page.locator('.orbit-add').click()
     const form = dialog.locator('.orbit-form')
     await checkForm(form, language)
+    assert.equal(await form.locator('.orbit-time-input').count(), 0)
     await capture(page, 'form', width, language, theme)
     await form.locator('.orbit-all-day').click()
     await checkForm(form, language)
+    for (const name of ['startTime', 'endTime']) {
+      const slots = await form.locator(`[name="${name}"] option`).evaluateAll(options => options.map(option => option.value))
+      assert.equal(slots.length, 97)
+      assert.deepEqual([slots[0], slots[1], slots.at(-1)], ['', '00:00', '23:45'])
+      assert.deepEqual([...new Set(slots.slice(1).map(value => value.slice(-2)))], ['00', '15', '30', '45'])
+    }
 
     if (width === 320 && language === 'ja' && theme === 'light') {
       await page.setViewportSize({ width, height: 410 })
@@ -210,11 +239,11 @@ async function scenario(width, height, language, theme) {
     }
 
     await form.locator('[name="title"]').fill('Mobile event')
-    await form.locator('[name="startTime"]').fill('09:15')
-    await form.locator('[name="endTime"]').fill('10:45')
+    await form.locator('[name="startTime"]').selectOption('09:15')
+    await form.locator('[name="endTime"]').selectOption('10:45')
     const palette = form.locator('.orbit-color-choice')
     const before = await palette.evaluateAll(chips => chips.map(chip => chip.getBoundingClientRect().toJSON()))
-    await palette.nth(2).click()
+    await form.locator('.orbit-color-choice[data-color="green"]').click()
     assert.equal(await form.locator('[value="green"]').isChecked(), true)
     assert.deepEqual(await palette.evaluateAll(chips => chips.map(chip => chip.getBoundingClientRect().toJSON())), before)
     await form.locator('[type="submit"]').click()
@@ -253,6 +282,28 @@ async function scenario(width, height, language, theme) {
       await fullDay.locator('.orbit-dialog-header button').click()
     }
     fits(await measure(page))
+
+    if (width === 320 && language === 'ja' && theme === 'light') {
+      await month.locator('.orbit-today').click()
+      await page.locator('.orbit-agenda-more').click()
+      await fullDay.getByRole('button', { name: /Fourth event/ }).click()
+      await choose(1)
+      const start = form.locator('[name="startTime"]')
+      const end = form.locator('[name="endTime"]')
+      assert.equal(await start.inputValue(), '09:07')
+      assert.equal(await end.inputValue(), '10:32')
+      assert.equal(await start.locator('option[value="10:32"]').count(), 0)
+      assert.equal(await end.locator('option[value="09:07"]').count(), 0)
+      await form.locator('[name="title"]').fill('Saved legacy event')
+      await form.locator('[type="submit"]').click()
+      await dialog.waitFor({ state: 'hidden' })
+      await page.reload()
+      await page.locator('.orbit-agenda-more').click()
+      const legacy = fullDay.getByRole('button', { name: /Saved legacy event/ })
+      assert.match(await legacy.innerText(), /09:07–10:32/)
+      await fullDay.locator('.orbit-dialog-header button').click()
+      await fullDay.waitFor({ state: 'hidden' })
+    }
 
     await page.locator('.wordmark').click()
     await checkHeader(page)

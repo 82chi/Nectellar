@@ -3,7 +3,7 @@ import type { createNectellarDatabase } from './database'
 import { addDays, dayDistance, isDateKey } from '../utils/orbit-dates.ts'
 
 export type OrbitInput = Omit<OrbitEvent, 'id' | 'createdAt' | 'updatedAt'>
-export const orbitColors = ['blue', 'orange', 'green'] as const
+export const orbitColors = ['blue', 'green', 'orange'] as const
 export type OrbitInputIssue = 'title' | 'date' | 'dateOrder' | 'startTime' | 'endTime' | 'timeOrder' | 'color' | 'memo'
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 

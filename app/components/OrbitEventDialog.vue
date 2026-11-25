@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CalendarDays, Ellipsis, X } from '@lucide/vue'
+import { CalendarDays, ChevronDown, Ellipsis, X } from '@lucide/vue'
 import { getNectellarDatabase } from '../data/database'
 import type { OrbitEvent } from '../data/models'
 import { createOrbitRepository, orbitColors, OrbitConflict, OrbitValidationError } from '../data/orbit'
@@ -24,6 +24,17 @@ const initial: OrbitInput = props.event ? {
 const draft = reactive({
   ...initial, startTime: initial.startTime ?? '', endTime: initial.endTime ?? '',
 })
+const quarterHours = Array.from({ length: 96 }, (_, index) =>
+  String(Math.floor(index / 4)).padStart(2, '0') + ':' + String((index % 4) * 15).padStart(2, '0'),
+)
+
+function timeOptions(savedTime: string | null) {
+  // Keep a saved off-grid time available for this field without rounding it.
+  return savedTime && !quarterHours.includes(savedTime) ? [...quarterHours, savedTime].sort() : quarterHours
+}
+
+const startOptions = timeOptions(initial.startTime)
+const endOptions = timeOptions(initial.endTime)
 const originalDraft = JSON.stringify(draft)
 const saving = ref(false)
 const error = ref<OrbitMessage | null>(null)
@@ -216,11 +227,23 @@ function remove() {
             <div v-if="!draft.allDay" class="orbit-form-pair">
               <label class="orbit-field">
                 {{ t('startTime') }}
-                <input v-model="draft.startTime" type="time" name="startTime" required>
+                <span class="orbit-time-input">
+                  <select v-model="draft.startTime" name="startTime" required>
+                    <option value="">—</option>
+                    <option v-for="slot in startOptions" :key="slot" :value="slot">{{ slot }}</option>
+                  </select>
+                  <ChevronDown aria-hidden="true" />
+                </span>
               </label>
               <label class="orbit-field">
                 {{ t('endTime') }} ({{ t('optional') }})
-                <input v-model="draft.endTime" type="time" name="endTime">
+                <span class="orbit-time-input">
+                  <select v-model="draft.endTime" name="endTime">
+                    <option value="">—</option>
+                    <option v-for="slot in endOptions" :key="slot" :value="slot">{{ slot }}</option>
+                  </select>
+                  <ChevronDown aria-hidden="true" />
+                </span>
               </label>
             </div>
             <fieldset class="orbit-colors">
