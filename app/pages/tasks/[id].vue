@@ -6,6 +6,7 @@ import { taskStatuses } from '../../utils/shredder'
 const route = useRoute()
 const store = useShredder()
 const { t } = useShredderText()
+const { onCompositionStart, onCompositionEnd, onTitleKeydown, blocksTitleSubmit, keyboardInset } = useShredderKeyboard()
 const back = computed(() => route.query.from === 'history' ? '/tasks/history' : '/tasks')
 const backLabel = computed(() => t(back.value === '/tasks/history' ? 'backHistory' : 'back'))
 const task = computed(() => store.data.value.tasks.find(entry => entry.id === route.params.id))
@@ -38,7 +39,7 @@ onBeforeRouteLeave(() => finished || (!busy.value && (!dirty.value || window.con
 
 async function save(remove = false) {
   const expected = original.value
-  if (busy.value || !expected || expected.deletedAt || (!remove && !dirty.value)) return
+  if (busy.value || !expected || expected.deletedAt || (!remove && (!dirty.value || blocksTitleSubmit()))) return
   if (remove && !window.confirm(t('confirmDelete'))) return
   busy.value = true
   error.value = await store.perform(repository => remove ? repository.remove(expected) : repository.update(expected, {
@@ -54,7 +55,7 @@ async function save(remove = false) {
 </script>
 
 <template>
-  <main id="main-content" class="home shredder-page" tabindex="-1">
+  <main id="main-content" class="home shredder-page shredder-detail-page" :style="{ '--shredder-keyboard-inset': keyboardInset + 'px' }" tabindex="-1">
     <NuxtLink class="shredder-back" :to="back">{{ backLabel }}</NuxtLink>
     <h1 class="shredder-page-title">{{ t('detail') }}</h1>
     <p v-if="store.status.value === 'loading'" class="shredder-message" role="status">{{ t('loading') }}</p>
@@ -63,9 +64,22 @@ async function save(remove = false) {
     <section v-else-if="original.deletedAt" class="shredder-surface shredder-deleted">
       <h2>{{ original.title }}</h2><p>{{ t('deletedNote') }}</p>
     </section>
-    <form v-else class="shredder-surface shredder-edit-form" novalidate @submit.prevent="save()">
+    <form v-else class="shredder-surface shredder-edit-form" novalidate autocomplete="off" @submit.prevent="save()">
       <fieldset :disabled="busy">
-        <label>{{ t('title') }}<textarea v-model="draft.title" name="title" rows="3" required /></label>
+        <label>{{ t('title') }}
+          <textarea
+            id="shredder-task-title"
+            v-model="draft.title"
+            name="shredder-task-title"
+            rows="3"
+            inputmode="text"
+            autocomplete="off"
+            required
+            @compositionstart="onCompositionStart"
+            @compositionend="onCompositionEnd"
+            @keydown="onTitleKeydown"
+          />
+        </label>
         <label>{{ t('status') }}
           <select v-model="draft.status" name="status">
             <option v-for="state in taskStatuses" :key="state" :value="state">{{ t(state) }}</option>

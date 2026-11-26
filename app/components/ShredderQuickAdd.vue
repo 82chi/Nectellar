@@ -17,8 +17,7 @@ const draftTime = ref('')
 const dueError = ref(false)
 const error = ref<TaskNotice | null>(null)
 const saving = ref(false)
-const composing = ref(false)
-const offset = ref(0)
+const { onCompositionStart, onCompositionEnd, onTitleKeydown, blocksTitleSubmit, keyboardInset } = useShredderKeyboard()
 const dock = useTemplateRef('dock')
 const dialog = useTemplateRef('dueDialog')
 let observer: ResizeObserver | undefined
@@ -28,11 +27,7 @@ const dueLabel = computed(() => due.value
   : t('due'))
 
 function measure() {
-  const viewport = window.visualViewport
-  offset.value = viewport && Math.abs(viewport.scale - 1) < .02
-    ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
-    : 0
-  emit('space', (dock.value?.offsetHeight ?? 0) + offset.value)
+  emit('space', (dock.value?.offsetHeight ?? 0) + keyboardInset.value)
 }
 
 onMounted(() => {
@@ -40,24 +35,13 @@ onMounted(() => {
     observer = new ResizeObserver(measure)
     observer.observe(dock.value)
   }
-  window.addEventListener('resize', measure)
-  window.visualViewport?.addEventListener('resize', measure)
-  window.visualViewport?.addEventListener('scroll', measure)
   measure()
 })
-onBeforeUnmount(() => {
-  observer?.disconnect()
-  window.removeEventListener('resize', measure)
-  window.visualViewport?.removeEventListener('resize', measure)
-  window.visualViewport?.removeEventListener('scroll', measure)
-})
-
-function preventCompositionSubmit(event: KeyboardEvent) {
-  if (event.key === 'Enter' && (composing.value || event.isComposing || event.keyCode === 229)) event.preventDefault()
-}
+onBeforeUnmount(() => observer?.disconnect())
+watch(keyboardInset, measure)
 
 async function submit() {
-  if (composing.value || saving.value || !title.value.trim() || !props.ready) return
+  if (blocksTitleSubmit() || saving.value || !title.value.trim() || !props.ready) return
   saving.value = true
   try {
     error.value = await props.add(title.value, due.value)
@@ -86,29 +70,33 @@ function applyDue() {
 </script>
 
 <template>
-  <div ref="dock" class="shredder-dock" :style="{ bottom: offset + 'px' }">
+  <div ref="dock" class="shredder-dock" :style="{ bottom: keyboardInset + 'px' }">
     <div class="shredder-dock-inner">
       <p v-if="error" class="shredder-add-error form-error" role="alert">{{ t(error) }}</p>
-      <form class="shredder-quick-add" @submit.prevent="submit">
+      <form class="shredder-quick-add" autocomplete="off" @submit.prevent="submit">
         <span class="shredder-state" aria-hidden="true" />
         <input
           v-model="title"
-          name="quickTitle"
+          id="shredder-quick-task-title"
+          name="shredder-quick-task-title"
+          type="text"
+          inputmode="text"
+          autocomplete="off"
           :aria-label="t('title')"
           :placeholder="t('addPlaceholder')"
           :disabled="!ready"
           :readonly="saving"
           enterkeyhint="done"
-          @compositionstart="composing = true"
-          @compositionend="composing = false"
-          @keydown="preventCompositionSubmit"
+          @compositionstart="onCompositionStart"
+          @compositionend="onCompositionEnd"
+          @keydown="onTitleKeydown"
         >
         <button type="button" class="shredder-icon-button shredder-due-button" :class="{ 'has-due': due }" :aria-label="dueLabel" :title="dueLabel" :disabled="!ready || saving" aria-haspopup="dialog" @click="openDue"><CalendarDays aria-hidden="true" /></button>
         <button type="submit" class="shredder-icon-button shredder-add-button" :aria-label="t('addTask')" :disabled="!ready || saving || !title.trim()"><Plus aria-hidden="true" /></button>
       </form>
     </div>
 
-    <dialog ref="dueDialog" class="settings-dialog" aria-labelledby="shredder-quick-due">
+    <dialog ref="dueDialog" class="settings-dialog shredder-quick-due-dialog" :style="{ '--shredder-keyboard-inset': keyboardInset + 'px' }" aria-labelledby="shredder-quick-due">
       <form class="settings-form" @submit.prevent="applyDue">
         <h2 id="shredder-quick-due">{{ t('due') }}</h2>
         <ShredderDueFields v-model:date="draftDate" v-model:time="draftTime" />
