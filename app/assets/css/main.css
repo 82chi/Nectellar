@@ -439,6 +439,13 @@ a.rush-card-link:hover { background: var(--surface-soft); }
 .settings-hint { color: var(--muted); font-size: .875rem; line-height: 1.45; }
 .settings-form label { display: grid; min-width: 0; gap: .28rem; font-size: .875rem; }
 
+.weather-mode-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.weather-mode-options button { padding-inline: .4rem; line-height: 1.3; }
+.weather-mode-options button[aria-pressed="true"] { border-color: var(--focus); background: var(--surface-soft); }
+.weather-mode-options button:disabled, .weather-settings .primary-control:disabled { opacity: .65; }
+.weather-retry { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .55rem; }
+.weather-retry button { margin-inline-start: auto; }
+
 .coordinate-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
 
 .settings-form input {

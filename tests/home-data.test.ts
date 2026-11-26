@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { isWeatherLocation, preferencesKey, readPreferences } from '../app/data/preferences.ts'
 import { externalUrl, selectRushEntries } from '../app/utils/rush.ts'
+import { requestWeatherPosition } from '../app/utils/geolocation.ts'
 import { parseCurrentWeather } from '../app/utils/weather.ts'
 import type { RushEntry } from '../app/data/models.ts'
 
 test('preferences have no default weather location and restore the selected language and theme', () => {
-  assert.deepEqual(readPreferences(), { language: 'ja', theme: 'light', weatherLocation: null })
+  assert.deepEqual(readPreferences(), { language: 'ja', theme: 'light', weatherLocation: null, weatherMode: 'manual' })
   const expected = { language: 'en', theme: 'dark', weatherLocation: { name: 'Test place', latitude: 0, longitude: 0 } }
   const restored = readPreferences({
     getItem(key) {
@@ -14,7 +15,9 @@ test('preferences have no default weather location and restore the selected lang
       return JSON.stringify(expected)
     },
   })
-  assert.deepEqual(restored, expected)
+  assert.deepEqual(restored, { ...expected, weatherMode: 'manual' })
+  assert.deepEqual(readPreferences({ getItem: () => JSON.stringify({ ...expected, weatherMode: 'auto' }) }),
+    { ...expected, weatherMode: 'auto' })
 })
 
 test('invalid preferences and invalid coordinate ranges do not produce a weather location', () => {
@@ -22,6 +25,27 @@ test('invalid preferences and invalid coordinate ranges do not produce a weather
   assert.equal(isWeatherLocation({ name: 'Test place', latitude: 91, longitude: 0 }), false)
   assert.equal(isWeatherLocation({ name: 'Test place', latitude: 0, longitude: -181 }), false)
   assert.equal(isWeatherLocation({ name: ' ', latitude: 0, longitude: 0 }), false)
+})
+
+test('weather position requests are one-shot, bounded and validate coordinates', async () => {
+  const coordinates = { latitude: 0, longitude: -180 }
+  const result = await requestWeatherPosition({ getCurrentPosition(success, _error, options) {
+    assert.deepEqual(options, { enableHighAccuracy: false, maximumAge: 0, timeout: 10_000 })
+    success({ coords: coordinates } as GeolocationPosition)
+  } })
+  assert.deepEqual(result, { coordinates })
+  assert.deepEqual(await requestWeatherPosition({ getCurrentPosition(success) {
+    success({ coords: { latitude: NaN, longitude: 0 } } as GeolocationPosition)
+  } }), { issue: 'weatherLocationInvalid' })
+})
+
+test('weather position errors distinguish denial, unavailability, timeout and unsupported browsers', async () => {
+  for (const [code, issue] of [[1, 'weatherLocationDenied'], [2, 'weatherLocationUnavailable'], [3, 'weatherLocationTimeout']] as const) {
+    assert.deepEqual(await requestWeatherPosition({ getCurrentPosition(_success, error) {
+      error?.({ code } as GeolocationPositionError)
+    } }), { issue })
+  }
+  assert.deepEqual(await requestWeatherPosition(), { issue: 'weatherLocationUnsupported' })
 })
 
 test('weather displays only valid readings with a recognized weather code', () => {

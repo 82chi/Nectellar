@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { isWeatherLocation } from '../data/preferences'
+import type { useWeather } from '../composables/useWeather'
+
+const { weather } = defineProps<{ weather: ReturnType<typeof useWeather> }>()
+const { mode, locating, locationStatus, weatherIssue, useCurrentLocation, useManualLocation, retryWeather } = weather
 
 const { preferences, save, t } = usePreferences()
 const dialog = useTemplateRef('dialog')
@@ -17,7 +21,18 @@ function show() {
   dialog.value?.showModal()
 }
 
+function chooseCurrent() {
+  error.value = null
+  void useCurrentLocation()
+}
+
+function chooseManual() {
+  error.value = null
+  useManualLocation()
+}
+
 function submit() {
+  if (mode.value !== 'manual' || locating.value) return
   error.value = null
   const label = name.value.trim()
   const lat = latitude.value.trim()
@@ -28,8 +43,12 @@ function submit() {
     error.value = 'invalidLocation'
     return
   }
-  if (save({ weatherLocation: location })) dialog.value?.close()
-  else error.value = 'preferencesError'
+  if (save({ weatherLocation: location, weatherMode: 'manual' })) {
+    useManualLocation()
+    dialog.value?.close()
+  } else {
+    error.value = 'preferencesError'
+  }
 }
 
 defineExpose({ show })
@@ -37,30 +56,46 @@ defineExpose({ show })
 
 <template>
   <dialog ref="dialog" class="settings-dialog" aria-labelledby="settings-heading">
-    <form class="settings-form" @submit.prevent="submit">
+    <form class="settings-form weather-settings" @submit.prevent="submit">
       <h2 id="settings-heading">{{ t('settings') }}</h2>
       <fieldset>
         <legend>{{ t('weatherLocation') }}</legend>
-        <p class="settings-hint">{{ t('weatherLocationHint') }}</p>
-        <label>
-          {{ t('placeName') }}
-          <input v-model="name" name="weather-name" maxlength="60" autocomplete="off">
-        </label>
-        <div class="coordinate-fields">
+        <div class="weather-mode-options">
+          <button type="button" class="text-control" :aria-pressed="mode === 'auto'" :disabled="locating" @click="chooseCurrent">
+            {{ t('weatherUseCurrent') }}
+          </button>
+          <button type="button" class="text-control" :aria-pressed="mode === 'manual'" @click="chooseManual">
+            {{ t('weatherUseManual') }}
+          </button>
+        </div>
+        <p v-if="locationStatus" class="settings-hint" role="status">{{ t(locationStatus) }}</p>
+        <p v-if="mode === 'auto'" class="settings-hint">{{ t('weatherAutomaticHint') }}</p>
+        <template v-else>
+          <p class="settings-hint">{{ t('weatherLocationHint') }}</p>
           <label>
-            {{ t('latitude') }}
-            <input v-model="latitude" name="latitude" inputmode="decimal" autocomplete="off">
+            {{ t('placeName') }}
+            <input v-model="name" name="weather-name" maxlength="60" autocomplete="off">
           </label>
-          <label>
-            {{ t('longitude') }}
-            <input v-model="longitude" name="longitude" inputmode="decimal" autocomplete="off">
-          </label>
+          <div class="coordinate-fields">
+            <label>
+              {{ t('latitude') }}
+              <input v-model="latitude" name="latitude" inputmode="decimal" autocomplete="off">
+            </label>
+            <label>
+              {{ t('longitude') }}
+              <input v-model="longitude" name="longitude" inputmode="decimal" autocomplete="off">
+            </label>
+          </div>
+        </template>
+        <div v-if="weatherIssue" class="weather-retry">
+          <p class="settings-hint" role="status">{{ t(weatherIssue) }}</p>
+          <button type="button" class="text-control" @click="retryWeather">{{ t('weatherRetry') }}</button>
         </div>
       </fieldset>
       <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
       <div class="dialog-actions">
-        <button class="text-control" type="button" @click="dialog?.close()">{{ t('cancel') }}</button>
-        <button class="primary-control" type="submit">{{ t('save') }}</button>
+        <button class="text-control" type="button" @click="dialog?.close()">{{ t(mode === 'manual' ? 'cancel' : 'closeSettings') }}</button>
+        <button v-if="mode === 'manual'" class="primary-control" type="submit" :disabled="locating">{{ t('save') }}</button>
       </div>
     </form>
   </dialog>

@@ -1,4 +1,4 @@
-import type { WeatherLocation } from '../data/preferences'
+import type { WeatherCoordinates } from '../data/preferences'
 
 export type WeatherKind = 'clear' | 'partlyCloudy' | 'cloudy' | 'fog' | 'rain' | 'snow' | 'storm'
 
@@ -28,7 +28,7 @@ export function parseCurrentWeather(value: unknown): CurrentWeather | null {
   return { temperature: Math.round(temperature), kind }
 }
 
-export async function fetchCurrentWeather(location: WeatherLocation, signal: AbortSignal) {
+export async function fetchCurrentWeather(location: WeatherCoordinates, signal: AbortSignal) {
   const url = new URL('https://api.open-meteo.com/v1/forecast')
   url.search = new URLSearchParams({
     latitude: String(location.latitude),
@@ -37,7 +37,7 @@ export async function fetchCurrentWeather(location: WeatherLocation, signal: Abo
     temperature_unit: 'celsius',
     forecast_days: '1',
   }).toString()
-  const response = await fetch(url, { signal })
+  const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
   if (!response.ok) return null
   return parseCurrentWeather(await response.json())
 }

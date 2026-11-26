@@ -4,6 +4,7 @@ import { Globe2, Moon, Search, Settings, Sun, X } from '@lucide/vue'
 const { preferences, save, saveError, t } = usePreferences()
 const taskQuery = useState('shredder-query', () => '')
 const route = useRoute()
+const weather = useWeather()
 const taskText = useShredderText()
 const searchTasks = computed(() => route.path === '/tasks')
 const searchOpen = ref(false)
@@ -73,7 +74,7 @@ function switchTheme() {
         </button>
       </div>
 
-      <WeatherReadout />
+      <WeatherReadout :place="weather.place.value" :current="weather.current.value" />
 
       <div v-if="searchTasks" v-show="searchOpen" id="nectellar-search" class="search-field header-search" role="search">
         <Search aria-hidden="true" />
@@ -89,6 +90,6 @@ function switchTheme() {
 
       <p v-if="saveError" class="header-error" role="alert">{{ t('preferencesError') }}</p>
     </div>
-    <SettingsDialog ref="settings" />
+    <SettingsDialog ref="settings" :weather="weather" />
   </header>
 </template>
