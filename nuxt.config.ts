@@ -4,7 +4,7 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   ssr: false,
   devtools: { enabled: false },
-  css: ['~/assets/css/main.css', '~/assets/css/orbit.css', '~/assets/css/shredder.css'],
+  css: ['~/assets/css/main.css', '~/assets/css/orbit.css', '~/assets/css/shredder.css', '~/assets/css/auth-preview.css'],
   vite: { plugins: [tailwindcss()] },
   typescript: { strict: true },
   app: {
