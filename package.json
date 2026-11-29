@@ -14,7 +14,9 @@
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck",
     "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/*.test.ts",
-    "test:mobile": "node tests/mobile-ui.browser.mjs"
+    "test:mobile": "node tests/mobile-ui.browser.mjs",
+    "test:db": "node --test tests/cloud-database.mjs",
+    "test:cloud-local": "node --test tests/cloud-local.mjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.77.0",
@@ -24,6 +26,7 @@
     "vue-router": "^5.4.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/sortablejs": "^1.15.9",
     "fake-indexeddb": "^6.2.8",

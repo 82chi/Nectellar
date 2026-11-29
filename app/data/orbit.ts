@@ -2,10 +2,11 @@ import type { OrbitEvent } from './models'
 import type { createNectellarDatabase } from './database'
 import { addDays, dayDistance, isDateKey } from '../utils/orbit-dates.ts'
 
-export type OrbitInput = Omit<OrbitEvent, 'id' | 'createdAt' | 'updatedAt'>
-export const orbitColors = ['blue', 'green', 'orange'] as const
-export type OrbitInputIssue = 'title' | 'date' | 'dateOrder' | 'startTime' | 'endTime' | 'timeOrder' | 'color' | 'memo'
-const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+import { orbitInputIssue } from '../utils/orbit-input.ts'
+import type { OrbitInput, OrbitInputIssue } from '../utils/orbit-input.ts'
+
+export { orbitColors, orbitInputIssue } from '../utils/orbit-input.ts'
+export type { OrbitInput, OrbitInputIssue } from '../utils/orbit-input.ts'
 
 export class OrbitConflict extends Error {}
 export class OrbitValidationError extends Error {
@@ -15,22 +16,6 @@ export class OrbitValidationError extends Error {
     super(issue)
     this.issue = issue
   }
-}
-
-export function orbitInputIssue(input: OrbitInput): OrbitInputIssue | undefined {
-  if (typeof input.title !== 'string' || !input.title.trim()) return 'title'
-  if (!isDateKey(input.startDate) || !isDateKey(input.endDate) || typeof input.allDay !== 'boolean') return 'date'
-  if (input.endDate < input.startDate) return 'dateOrder'
-  if (!orbitColors.includes(input.color)) return 'color'
-  if (typeof input.memo !== 'string') return 'memo'
-  if (input.allDay) {
-    if (input.startTime !== null) return 'startTime'
-    if (input.endTime !== null) return 'endTime'
-    return
-  }
-  if (typeof input.startTime !== 'string' || !timePattern.test(input.startTime)) return 'startTime'
-  if (input.endTime !== null && (typeof input.endTime !== 'string' || !timePattern.test(input.endTime))) return 'endTime'
-  if (input.startDate === input.endDate && input.endTime !== null && input.endTime <= input.startTime) return 'timeOrder'
 }
 
 function validatedInput<Input extends OrbitInput>(input: Input): Input {

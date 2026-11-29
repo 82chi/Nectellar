@@ -28,3 +28,7 @@ node_modules/
 *.pfx
 /local-data/
 /test-data/
+
+# Local Supabase CLI state
+/supabase/.temp/
+/supabase/.branches/
