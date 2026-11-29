@@ -3,7 +3,11 @@ import { Plus, X } from '@lucide/vue'
 import type { OrbitEvent } from '../data/models'
 import { eventsOn, monthStart, tokyoToday } from '../utils/orbit-dates'
 
+import { copyMessages } from '../i18n/copy'
+
 const orbit = useOrbitEvents()
+const { preferences } = usePreferences()
+const copyLabel = computed(() => copyMessages[preferences.value.language].events)
 const { t, format, count } = useOrbitText()
 const selected = ref(orbit.today.value)
 const month = ref(monthStart(selected.value))
@@ -65,7 +69,12 @@ async function closeEvent(saved = false) {
 
 <template>
   <main id="main-content" ref="orbitPage" class="home orbit-page" tabindex="-1" :style="{ '--orbit-preview-rows': previewLimit ?? 1 }">
-    <h1 class="section-name"><NuxtLink to="/?heavyMellow=open">ORBiT</NuxtLink></h1>
+    <div class="orbit-heading">
+      <h1 class="section-name"><NuxtLink to="/?heavyMellow=open">ORBiT</NuxtLink></h1>
+      <CopyTextAction :label="copyLabel" :disabled="orbit.status.value !== 'ready'" v-slot="{ copy, pending }">
+        <OrbitCopyOptions :month="month" :today="orbit.today.value" :events="orbit.events.value" :copy="copy" :pending="pending" />
+      </CopyTextAction>
+    </div>
     <OrbitMonthGrid
       :month="month"
       :today="orbit.today.value"

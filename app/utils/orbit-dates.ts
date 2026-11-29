@@ -45,10 +45,15 @@ export function shiftMonth(month: string, offset: number): string {
   return dateKey(date)
 }
 
+export function monthEnd(month: string): string {
+  const last = utcDate(monthStart(month))
+  last.setUTCMonth(last.getUTCMonth() + 1, 0)
+  return dateKey(last)
+}
+
 export function monthWeeks(month: string): string[][] {
   const first = monthStart(month)
-  const last = utcDate(first)
-  last.setUTCMonth(last.getUTCMonth() + 1, 0)
+  const last = utcDate(monthEnd(month))
   const leading = utcDate(first).getUTCDay()
   const count = Math.ceil((leading + last.getUTCDate()) / 7)
   return Array.from({ length: count }, (_, week) =>

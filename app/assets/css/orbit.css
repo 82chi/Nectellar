@@ -10,7 +10,8 @@
   padding-top: .65rem;
 }
 
-.orbit-page > h1 { font-size: clamp(1.95rem, 7vw, 2.6rem); }
+.orbit-heading { display: flex; justify-content: space-between; align-items: start; gap: .5rem; }
+.orbit-heading h1 { font-size: clamp(1.95rem, 7vw, 2.6rem); }
 
 .orbit-month,
 .orbit-day-agenda {
@@ -404,7 +405,7 @@ button.orbit-agenda-row:hover { background: var(--surface-soft); }
     padding-block: .32rem max(.55rem, env(safe-area-inset-bottom));
   }
 
-  .orbit-page > h1 { font-size: clamp(1.6rem, 5.3vw, 2rem); }
+  .orbit-heading h1 { font-size: clamp(1.6rem, 5.3vw, 2rem); }
   .orbit-page > .orbit-month { display: grid; grid-template-rows: auto minmax(0, 1fr); }
   .orbit-page > .orbit-month .orbit-month-controls { padding: .24rem .4rem; }
 
