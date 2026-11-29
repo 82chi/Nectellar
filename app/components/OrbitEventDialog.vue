@@ -40,6 +40,10 @@ const saving = ref(false)
 const error = ref<OrbitMessage | null>(null)
 const copyMonth = ref(monthStart(props.event?.startDate ?? props.date))
 const copyDates = ref<string[]>([])
+type DateField = 'startDate' | 'endDate'
+const datePicker = ref<{ field: DateField; month: string; selected: string }>()
+const startDateButton = useTemplateRef('startDateButton')
+const endDateButton = useTemplateRef('endDateButton')
 
 const issueMessages = {
   title: 'invalidTitle', date: 'invalidDate', dateOrder: 'invalidDateOrder',
@@ -48,6 +52,7 @@ const issueMessages = {
 } as const satisfies Record<OrbitInputIssue, OrbitMessage>
 
 const title = computed(() => {
+  if (datePicker.value) return t(datePicker.value.field)
   if (mode.value === 'edit') return props.event ? t('edit') : t('add')
   if (mode.value === 'delete') return t('confirmDelete')
   if (mode.value === 'duplicate') return t('duplicate')
@@ -56,6 +61,37 @@ const title = computed(() => {
 
 function shortDate(date: string) {
   return isDateKey(date) ? format(date, { year: 'numeric', month: '2-digit', day: '2-digit' }) : ''
+}
+
+function openDatePicker(field: DateField) {
+  const selected = draft[field]
+  datePicker.value = { field, selected, month: monthStart(selected || draft.startDate) }
+  heading.value?.focus()
+}
+
+function selectDate(date: string) {
+  const picker = datePicker.value
+  if (!picker || !isDateKey(date) || (picker.field === 'endDate' && date < draft.startDate)) return
+  picker.selected = date
+}
+
+async function closeDatePicker(apply = false) {
+  const picker = datePicker.value
+  if (!picker) return
+  let focusField = picker.field
+  if (apply) {
+    if (!picker.selected) return
+    draft[picker.field] = picker.selected
+    error.value = null
+    if (picker.field === 'startDate' && draft.endDate < draft.startDate) {
+      draft.endDate = ''
+      focusField = 'endDate'
+    }
+  }
+  datePicker.value = undefined
+  await nextTick()
+  const button = focusField === 'startDate' ? startDateButton : endDateButton
+  button.value?.focus()
 }
 
 function fitVisibleViewport() {
@@ -97,7 +133,8 @@ function close(saved = false) {
 }
 
 function dismiss() {
-  if (allowDismiss()) close()
+  if (datePicker.value) void closeDatePicker()
+  else if (allowDismiss()) close()
 }
 
 function cancelMode() {
@@ -142,6 +179,7 @@ async function persist(operation: () => Promise<unknown>) {
 }
 
 function save() {
+  if (datePicker.value || !draft.endDate) return
   return persist(() => {
     const input: OrbitInput = {
       ...draft,
@@ -197,28 +235,42 @@ function remove() {
       </div>
 
       <form v-else-if="mode === 'edit'" class="orbit-form" novalidate @submit.prevent="save">
-        <div class="orbit-form-scroll">
+        <dl v-if="datePicker?.field === 'endDate'" class="orbit-date-range-summary" aria-live="polite">
+          <div><dt>{{ t('startDate') }}</dt><dd>{{ shortDate(draft.startDate) }}</dd></div>
+          <div><dt>{{ t('endDate') }}</dt><dd>{{ shortDate(datePicker.selected) || t('chooseEndDate') }}</dd></div>
+        </dl>
+        <div v-if="datePicker" class="orbit-form-scroll orbit-date-picker">
+          <OrbitMonthGrid
+            :month="datePicker.month" :today="today" :selected="datePicker.selected ? [datePicker.selected] : []"
+            :range="datePicker.field === 'endDate' ? { start: draft.startDate, end: datePicker.selected } : undefined"
+            @move="datePicker.month = $event" @select="selectDate"
+          />
+        </div>
+        <div v-show="!datePicker" class="orbit-form-scroll">
           <fieldset class="orbit-form-fields" :disabled="saving">
             <label class="orbit-field">
               {{ t('title') }}
               <input v-model="draft.title" name="title" required>
             </label>
             <div class="orbit-form-pair">
-              <label class="orbit-field">
-                {{ t('startDate') }}
-                <span class="orbit-date-input">
-                  <span aria-hidden="true"><CalendarDays />{{ shortDate(draft.startDate) }}</span>
-                  <input v-model="draft.startDate" type="date" name="startDate" required>
-                </span>
-              </label>
-              <label class="orbit-field">
-                {{ t('endDate') }}
-                <span class="orbit-date-input">
-                  <span aria-hidden="true"><CalendarDays />{{ shortDate(draft.endDate) }}</span>
-                  <input v-model="draft.endDate" type="date" name="endDate" :min="draft.startDate" required>
-                </span>
-              </label>
+              <div class="orbit-field">
+                <span id="orbit-start-date-label">{{ t('startDate') }}</span>
+                <button
+                  ref="startDateButton" class="orbit-date-input" type="button" name="startDate"
+                  aria-labelledby="orbit-start-date-label orbit-start-date-value" @click="openDatePicker('startDate')"
+                ><CalendarDays aria-hidden="true" /><span id="orbit-start-date-value">{{ shortDate(draft.startDate) }}</span></button>
+              </div>
+              <div class="orbit-field">
+                <span id="orbit-end-date-label">{{ t('endDate') }}</span>
+                <button
+                  ref="endDateButton" class="orbit-date-input" type="button" name="endDate"
+                  aria-labelledby="orbit-end-date-label orbit-end-date-value"
+                  :aria-describedby="draft.endDate ? undefined : 'orbit-end-date-error'"
+                  @click="openDatePicker('endDate')"
+                ><CalendarDays aria-hidden="true" /><span id="orbit-end-date-value">{{ shortDate(draft.endDate) || t('chooseEndDate') }}</span></button>
+              </div>
             </div>
+            <p v-if="!draft.endDate" id="orbit-end-date-error" class="form-error" role="status">{{ t('invalidDateOrder') }}</p>
             <label class="orbit-all-day">
               {{ t('allDay') }}
               <input v-model="draft.allDay" class="sr-only" type="checkbox" role="switch">
@@ -261,11 +313,17 @@ function remove() {
             </label>
           </fieldset>
         </div>
-        <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
-        <div class="dialog-actions orbit-form-actions">
-          <button class="text-control" type="button" :disabled="saving" @click="cancelMode">{{ t('cancel') }}</button>
-          <button class="primary-control" type="submit" :disabled="saving">{{ t(saving ? 'saving' : 'save') }}</button>
+        <div v-if="datePicker" class="dialog-actions orbit-form-actions">
+          <button class="text-control" type="button" @click="closeDatePicker()">{{ t('cancel') }}</button>
+          <button class="primary-control" type="button" :disabled="!datePicker.selected" @click="closeDatePicker(true)">{{ t('applyDate') }}</button>
         </div>
+        <template v-else>
+          <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
+          <div class="dialog-actions orbit-form-actions">
+            <button class="text-control" type="button" :disabled="saving" @click="cancelMode">{{ t('cancel') }}</button>
+            <button class="primary-control" type="submit" :disabled="saving || !draft.endDate">{{ t(saving ? 'saving' : 'save') }}</button>
+          </div>
+        </template>
       </form>
 
       <template v-else-if="mode === 'duplicate' && event">

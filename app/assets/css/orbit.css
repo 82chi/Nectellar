@@ -290,19 +290,21 @@ button.orbit-agenda-row:hover { background: var(--surface-soft); }
   font-size: 1rem;
 }
 
-.orbit-field input[type="date"],
 .orbit-field select {
   appearance: none;
   box-sizing: border-box;
   text-align: start;
 }
-.orbit-field input::-webkit-date-and-time-value { min-width: 0; margin: 0; text-align: start; }
-.orbit-date-input { position: relative; padding-inline: .5rem; }
-.orbit-date-input > span { display: flex; align-items: center; gap: .32rem; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.orbit-date-input {
+  display: flex;
+  align-items: center;
+  gap: .32rem;
+  padding-inline: .5rem;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+.orbit-date-input:hover:not(:disabled) { background: var(--surface-hover); }
 .orbit-date-input svg { flex: none; width: .95rem; height: .95rem; }
-.orbit-date-input input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
-.orbit-date-input input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; }
-.orbit-date-input:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .orbit-time-input { position: relative; min-width: 0; }
 .orbit-time-input select { padding-inline-end: 1.8rem; font-variant-numeric: tabular-nums; }
 .orbit-time-input svg {
@@ -358,6 +360,27 @@ button.orbit-agenda-row:hover { background: var(--surface-soft); }
   --orbit-date-height: 2.45rem;
   grid-template-rows: var(--orbit-date-height);
 }
+.orbit-date-picker .orbit-week { --orbit-date-height: 2.75rem; }
+.orbit-form:has(> .orbit-date-range-summary) { grid-template-rows: auto minmax(0, 1fr); }
+.orbit-date-range-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+  font-size: .88rem;
+}
+.orbit-date-range-summary > div {
+  padding: .35rem .5rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--surface);
+}
+.orbit-date-range-summary dt { color: var(--muted); font-size: .77rem; }
+.orbit-date-range-summary dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+.orbit-picker--range .orbit-day { grid-template-rows: 1.45rem .8rem; align-content: center; }
+.orbit-picker--range .orbit-in-range { background: color-mix(in srgb, var(--orbit-saturday) 13%, var(--surface)); }
+.orbit-picker--range .orbit-range-start .orbit-day > span { box-shadow: inset 0 0 0 1px var(--text); }
+.orbit-range-marker { color: var(--text); font-size: .625rem; line-height: 1; }
+
 .orbit-copy-dates { display: flex; flex-wrap: wrap; gap: .3rem; max-height: 6rem; overflow: auto; }
 .orbit-copy-dates li { padding: .2rem .43rem; border-radius: .45rem; background: var(--surface-soft); font-size: .82rem; }
 

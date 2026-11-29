@@ -101,9 +101,9 @@ async function checkForm(form, language, { scrolls = false } = {}) {
       const r = button.getBoundingClientRect()
       return { width: r.width, height: r.height, bottom: r.bottom, reachable: button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }
     })
-    const widths = [...element.querySelectorAll('.orbit-field input, .orbit-field select, .orbit-field textarea')].map(field => {
+    const widths = [...element.querySelectorAll('.orbit-field input, .orbit-field select, .orbit-field textarea, .orbit-date-input')].map(field => {
       const bounds = field.getBoundingClientRect()
-      const label = field.closest('label').getBoundingClientRect()
+      const label = field.closest('.orbit-field').getBoundingClientRect()
       return { width: bounds.width, height: bounds.height, inLabel: bounds.left >= label.left && bounds.right <= label.right + 1 }
     })
     return {
@@ -310,6 +310,9 @@ async function scenario(width, height, language, theme) {
     const toggle = page.locator('.summary-toggle')
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
     await toggle.click()
+    // Wait for the expanding summary to stop moving the Rush controls below it.
+    await page.locator('.summary-expansion.is-open').evaluate(panel =>
+      Promise.all(panel.getAnimations().map(animation => animation.finished)))
     const links = page.locator('.summary-detail-link')
     const left = await links.nth(0).boundingBox()
     const right = await links.nth(1).boundingBox()

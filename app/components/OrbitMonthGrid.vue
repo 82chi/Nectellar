@@ -10,6 +10,7 @@ const props = defineProps<{
   selected: readonly string[]
   events?: readonly OrbitEvent[]
   blockedDate?: string
+  range?: { start: string; end: string }
 }>()
 const emit = defineEmits<{ move: [month: string]; select: [date: string]; today: []; event: [event: OrbitEvent]; overflow: [date: string] }>()
 const { t, count, format } = useOrbitText()
@@ -49,10 +50,18 @@ function move(offset: number) {
 function label(date: string) {
   return isDateKey(date) ? format(date, { dateStyle: 'full' }) : t('unavailable')
 }
+
+function dateLabel(date: string) {
+  const { range } = props
+  if (date === range?.start && date === range.end) return label(date) + ' · ' + t('startDate') + ' · ' + t('endDate')
+  if (date === range?.start) return label(date) + ' · ' + t('startDate')
+  if (date === range?.end) return label(date) + ' · ' + t('endDate')
+  return label(date)
+}
 </script>
 
 <template>
-  <div class="orbit-month" :class="{ 'orbit-picker': !events }">
+  <div class="orbit-month" :class="{ 'orbit-picker': !events, 'orbit-picker--range': range }">
     <div class="orbit-month-controls">
       <button class="round-control" type="button" :aria-label="t('previousMonth')" @click="move(-1)"><ChevronLeft aria-hidden="true" /></button>
       <h2 aria-live="polite">{{ format(month, { year: 'numeric', month: 'long' }) }}</h2>
@@ -68,19 +77,28 @@ function label(date: string) {
           v-for="(day, column) in week.days"
           :key="day"
           class="orbit-day-cell"
-          :class="{ 'orbit-outside': monthStart(day) !== month, 'orbit-selected': selectedDates.has(day) }"
+          :class="{
+            'orbit-outside': monthStart(day) !== month, 'orbit-selected': selectedDates.has(day),
+            'orbit-range-start': day === range?.start,
+            'orbit-in-range': range && range.start <= day && day <= range.end,
+          }"
           :style="{ gridColumn: column + 1 }"
         >
           <button
             type="button"
             class="orbit-day"
-            :disabled="day === blockedDate || !isDateKey(day)"
-            :aria-label="label(day)"
+            :disabled="day === blockedDate || !isDateKey(day) || Boolean(range && day < range.start)"
+            :aria-label="dateLabel(day)"
             :aria-current="day === today ? 'date' : undefined"
             :aria-pressed="selectedDates.has(day)"
             :data-orbit-date="day"
             @click="emit('select', day)"
-          ><span>{{ Number(day.slice(-2)) }}</span></button>
+          >
+            <span>{{ Number(day.slice(-2)) }}</span>
+            <small v-if="day === range?.start || day === range?.end" class="orbit-range-marker" aria-hidden="true">
+              {{ t(day === range.start && day === range.end ? 'rangeBoth' : day === range.start ? 'rangeStart' : 'rangeEnd') }}
+            </small>
+          </button>
         </div>
         <button
           v-for="segment in week.segments"
