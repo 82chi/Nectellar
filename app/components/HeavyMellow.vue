@@ -11,7 +11,16 @@ const taskSummary = computed(() => {
   if (tasks.status.value === 'error') return taskText.t('loadError')
   return taskText.count(tasks.active.value.length)
 })
-const expanded = ref(false)
+const route = useRoute()
+const router = useRouter()
+const expanded = computed(() => route.query.heavyMellow === 'open')
+
+function toggleExpanded() {
+  const query = { ...route.query }
+  if (expanded.value) delete query.heavyMellow
+  else query.heavyMellow = 'open'
+  return router.replace({ query, hash: route.hash })
+}
 const todayEvents = computed(() => eventsOn(orbit.events.value, orbit.today.value))
 const orbitSummary = computed(() => {
   if (orbit.status.value === 'loading') return orbitText.t('loading')
@@ -28,7 +37,7 @@ const orbitSummary = computed(() => {
         type="button"
         :aria-expanded="expanded"
         aria-controls="summary-content"
-        @click="expanded = !expanded"
+        @click="toggleExpanded"
       >
         <span class="summary-icon"><CalendarDays aria-hidden="true" /></span>
         <span class="summary-heading">

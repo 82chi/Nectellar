@@ -37,7 +37,10 @@ async function update(task: ShredderTask, action: 'cycle' | 'star' | 'undo') {
   <main id="main-content" class="home shredder-page shredder-list-page" :style="{ '--shredder-dock-space': dockSpace + 'px' }" tabindex="-1">
     <div class="shredder-heading">
       <span class="shredder-heading-icon"><CalendarCheck aria-hidden="true" /></span>
-      <div><h1 class="section-name">Shredder</h1><p>{{ t('subtitle') }}</p></div>
+      <div>
+        <h1 class="section-name"><NuxtLink to="/?heavyMellow=open">Shredder</NuxtLink></h1>
+        <p>{{ t('subtitle') }}</p>
+      </div>
     </div>
     <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
     <section class="shredder-surface">

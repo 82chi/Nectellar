@@ -65,7 +65,7 @@ async function closeEvent(saved = false) {
 
 <template>
   <main id="main-content" ref="orbitPage" class="home orbit-page" tabindex="-1" :style="{ '--orbit-preview-rows': previewLimit ?? 1 }">
-    <h1 class="section-name">ORBiT</h1>
+    <h1 class="section-name"><NuxtLink to="/?heavyMellow=open">ORBiT</NuxtLink></h1>
     <OrbitMonthGrid
       :month="month"
       :today="orbit.today.value"
