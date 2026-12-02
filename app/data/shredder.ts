@@ -3,7 +3,7 @@ import type { createNectellarDatabase } from './database'
 import { isDateKey } from '../utils/orbit-dates.ts'
 import { taskStatuses, undoAvailable } from '../utils/shredder.ts'
 
-export type TaskInput = Pick<ShredderTask, 'title' | 'status' | 'starred' | 'due'>
+export type TaskInput = Pick<ShredderTask, 'title' | 'status' | 'starred' | 'due' | 'memo'>
 export type TaskIssue = 'invalidTitle' | 'invalidDue' | 'invalidTask'
 export class TaskConflict extends Error {}
 export class TaskValidationError extends Error {
@@ -18,13 +18,18 @@ const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 
 function validate(input: TaskInput): TaskInput {
   if (typeof input.title !== 'string' || !input.title.trim()) throw new TaskValidationError('invalidTitle')
-  if (!taskStatuses.includes(input.status) || typeof input.starred !== 'boolean') throw new TaskValidationError('invalidTask')
+  if (!taskStatuses.includes(input.status) || typeof input.starred !== 'boolean'
+    || (input.memo !== undefined && typeof input.memo !== 'string')) throw new TaskValidationError('invalidTask')
   const due = input.due
   if (due !== null && (!due || !isDateKey(due.date)
     || (due.time !== null && (typeof due.time !== 'string' || !timePattern.test(due.time))))) {
     throw new TaskValidationError('invalidDue')
   }
-  return { title: input.title.trim(), status: input.status, starred: input.starred, due: due && { date: due.date, time: due.time } }
+  return {
+    title: input.title.trim(), status: input.status, starred: input.starred,
+    due: due && { date: due.date, time: due.time },
+    ...(input.memo === undefined ? {} : { memo: input.memo }),
+  }
 }
 
 function requireCurrent(task: ShredderTask | undefined, expected: ShredderTask): ShredderTask {

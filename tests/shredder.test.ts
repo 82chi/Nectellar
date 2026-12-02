@@ -126,3 +126,41 @@ test('history-write failure rolls back task status, and stale concurrent updates
   const failed = result.find(outcome => outcome.status === 'rejected')
   assert.ok(failed?.reason instanceof TaskConflict)
 })
+
+test('optional memo round-trips without replacing legacy fields or being cleared by list actions', async () => {
+  const f = fixture()
+  const repo = f.connect()
+  await repo.add('Legacy title', { date: '2026-11-28', time: '09:00' })
+  const read = async () => (await f.connect().list()).tasks[0]!
+  const old = await read()
+  assert.equal(old.memo, undefined)
+  const memo = '  1行目\n\n2行目  '
+  await assert.rejects(repo.update(old, { ...old, memo: null as unknown as string }), TaskValidationError)
+  await repo.update(old, { ...old, memo })
+  let saved = await read()
+  assert.deepEqual({ ...saved, updatedAt: old.updatedAt }, { ...old, memo })
+
+  // List and history actions pass legacy inputs without memo.
+  const { title, starred, due } = saved
+  await repo.update(saved, { title, starred: !starred, due, status: 'inProgress' })
+  saved = await read()
+  await repo.update(saved, { title, starred: saved.starred, due, status: 'completed' })
+  await repo.undo(await read())
+  saved = await read()
+  assert.equal(saved.memo, memo)
+  assert.equal(saved.status, 'inProgress')
+  assert.deepEqual((await repo.list()).history, [])
+  await repo.update(saved, { ...saved, status: 'completed' })
+  saved = await read()
+  await repo.update(saved, { title, starred: saved.starred, due, status: 'open' })
+  saved = await read()
+  assert.equal(saved.memo, memo)
+  assert.deepEqual((await repo.list()).history.map(event => event.kind), ['completed', 'reopened'])
+
+  await repo.update(saved, { ...saved, memo: '' })
+  const cleared = await read()
+  assert.equal(cleared.memo, '')
+  assert.equal(cleared.id, old.id)
+  assert.deepEqual(cleared.due, old.due)
+  assert.equal(cleared.title, old.title)
+})

@@ -47,7 +47,7 @@ async function update(task: ShredderTask, action: 'cycle' | 'star' | 'undo') {
         <h1 class="section-name"><NuxtLink to="/?heavyMellow=open">Shredder</NuxtLink></h1>
         <p>{{ t('subtitle') }}</p>
       </div>
-      <CopyTextAction :label="copyLabel" :get-text="copyTasks" :disabled="store.status.value !== 'ready'" />
+      <CopyTextAction :label="copyLabel" :get-text="copyTasks" icon-feedback :disabled="store.status.value !== 'ready'" />
     </div>
     <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
     <section class="shredder-surface">

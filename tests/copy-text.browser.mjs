@@ -22,7 +22,7 @@ const fixtures = [
   ],
   [
     { ...stamp, ...noDeadline, id: 'open', title: 'Open task', status: 'open', due: { date: '2026-12-01', time: '09:25' } },
-    { ...stamp, ...noDeadline, id: 'started', title: 'Started task', status: 'inProgress', starred: true },
+    { ...stamp, ...noDeadline, id: 'started', title: 'Started task', status: 'inProgress', starred: true, memo: 'First note\n\nSecond note' },
     { ...stamp, ...noDeadline, id: 'finished', title: 'Completed task', status: 'completed', currentCompletionId: 'completion' },
     { ...stamp, ...noDeadline, id: 'deleted', title: 'Deleted task', status: 'open', deletedAt: now },
   ],
@@ -233,7 +233,8 @@ async function testCopy(browser, { width, height, language, theme, mobile, clipb
     await page.locator('.summary-detail-link[href="/tasks"]').click()
     if (clipboard !== 'native') previousWrites = (await page.evaluate(() => clipboardWrites)).length
     await page.locator('.copy-trigger:enabled').waitFor()
-    await layout(page, mobile)
+    const { action: initialCopyButton } = await layout(page, mobile)
+    const originalColor = await copy.evaluate(button => getComputedStyle(button).backgroundColor)
     await activate(copy)
     const tasks = await readCopied()
     assert.match(tasks, /Started task[\s\S]+Open task/)
@@ -241,8 +242,31 @@ async function testCopy(browser, { width, height, language, theme, mobile, clipb
     assert.match(tasks, /未設定|Not set/)
     assert.match(tasks, /Star：あり|Star: Yes/)
     assert.doesNotMatch(tasks, /Completed task|Deleted task/)
-    assert.equal(await toast.isVisible(), true)
-    if (clipboard !== 'native') await failAndSelect(width === 375 ? 'denied' : 'unavailable')
+    assert.match(tasks, /(?:メモ：|Notes:)\r?\nFirst note\r?\n\r?\nSecond note/)
+    assert.equal([...tasks.matchAll(/メモ：|Notes:/g)].length, 1)
+    assert.equal(await toast.evaluate(status => status.classList.contains('sr-only')), true)
+    assert.equal(await copy.evaluate(button => button.classList.contains('copy-trigger--copied')), true)
+    assert.equal(await copy.locator('.lucide-check').isVisible(), true)
+    assert.notEqual(await copy.evaluate(button => getComputedStyle(button).backgroundColor), originalColor)
+    assert.deepEqual((await layout(page, mobile)).action, initialCopyButton)
+
+    if (width === 320 || !mobile) {
+      const copiedButton = page.locator('.copy-trigger--copied')
+      await page.waitForTimeout(850)
+      await activate(copy)
+      assert.equal(await readCopied(), tasks)
+      const copiedAt = await page.evaluate(() => performance.now())
+      await page.waitForTimeout(850)
+      assert.equal(await copiedButton.isVisible(), true, 'second success lasts beyond the first timer')
+      await copiedButton.waitFor({ state: 'hidden', timeout: 2500 })
+      assert.equal(await copy.locator('.lucide-copy').isVisible(), true)
+      const elapsed = await page.evaluate(start => performance.now() - start, copiedAt)
+      assert.ok(elapsed >= 1400 && elapsed < 2200, 'copy feedback lasts about 1.5 seconds: ' + elapsed)
+    }
+    if (clipboard !== 'native') {
+      await failAndSelect(width === 375 ? 'denied' : 'unavailable')
+      assert.equal(await copy.locator('.lucide-check').count(), 0)
+    }
     assert.deepEqual(await savedData(page), original)
     await activate(page.getByRole('heading', { level: 1 }).getByRole('link'))
     await page.waitForURL(new URL('/?heavyMellow=open', url).href)

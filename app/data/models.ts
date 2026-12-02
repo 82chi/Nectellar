@@ -18,6 +18,7 @@ export type ActiveTaskStatus = Exclude<TaskStatus, 'completed'>
 export interface ShredderTask {
   id: string
   title: string
+  memo?: string
   status: TaskStatus
   starred: boolean
   due: { date: string; time: string | null } | null

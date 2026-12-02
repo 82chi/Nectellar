@@ -75,14 +75,14 @@ function applyDue() {
       <p v-if="error" class="shredder-add-error form-error" role="alert">{{ t(error) }}</p>
       <form class="shredder-quick-add" autocomplete="off" @submit.prevent="submit">
         <span class="shredder-state" aria-hidden="true" />
+        <label class="sr-only" for="shredder-quick-entry">{{ t('addTask') }}</label>
         <input
           v-model="title"
-          id="shredder-quick-task-title"
-          name="shredder-quick-task-title"
+          id="shredder-quick-entry"
+          name="shredder-quick-entry"
           type="text"
           inputmode="text"
           autocomplete="off"
-          :aria-label="t('title')"
           :placeholder="t('addPlaceholder')"
           :disabled="!ready"
           :readonly="saving"
