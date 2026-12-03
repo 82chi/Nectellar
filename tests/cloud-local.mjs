@@ -8,15 +8,16 @@ const key = process.env.NUXT_CLOUD_DEVELOPMENT_PUBLISHABLE_KEY
 assert.ok(key, 'Set the publishable key of the dedicated local Supabase project')
 
 async function signup() {
+  const credentials = { email: randomUUID() + '@example.com', password: 'Local-Nectellar-' + randomUUID() }
   const response = await fetch(supabase + '/auth/v1/signup', {
     method: 'POST',
     headers: { apikey: key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: randomUUID() + '@example.com', password: 'Local-Nectellar-' + randomUUID() }),
+    body: JSON.stringify(credentials),
   })
   assert.equal(response.status, 200, 'Local email signup must succeed without requiring confirmation')
   const { access_token: token, user } = await response.json()
   assert.ok(typeof token === 'string' && typeof user?.id === 'string', 'A real Auth token and ID are required')
-  return { token, id: user.id }
+  return { token, id: user.id, credentials }
 }
 
 async function request(resource, token, input) {
@@ -75,6 +76,14 @@ test('Nitro and local Supabase Auth/PostgREST enforce owner isolation and transa
     const born = ok(responses[0])
     assert.deepEqual(ok(responses[1]), born)
     assert.equal((await write('orbit', a.token, 'create', { event: { ...event, title: 'Changed payload' } }, requestId)).status, 409)
+    const secondSession = await fetch(supabase + '/auth/v1/token?grant_type=password', {
+      method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(a.credentials),
+    })
+    assert.equal(secondSession.status, 200)
+    const { access_token: secondToken } = await secondSession.json()
+    assert.notEqual(secondToken, a.token)
+    assert.deepEqual(ok(await request('orbit', secondToken)), ok(await request('orbit', a.token)))
     const first = ok(await request('orbit', a.token)).events
     assert.equal(first.length, 1)
     const { createdAt, updatedAt, ...fields } = first[0]
@@ -110,23 +119,26 @@ test('Nitro and local Supabase Auth/PostgREST enforce owner isolation and transa
   await t.test('Shredder validates task changes, Undo, history and deleted record visibility', async () => {
     const original = ok(await write('shredder', a.token, 'create', { task: { title: 'Open' } }))
     const edited = ok(await write('shredder', a.token, 'update', {
-      ...original, task: { title: 'Edited', status: 'inProgress', starred: true, due: { date: '2027-01-01', time: '09:10' } },
+      ...original, task: { title: 'Edited', memo: 'First\n\nSecond', status: 'inProgress', starred: true, due: { date: '2027-01-01', time: '09:10' } },
     }))
     assert.equal((await write('shredder', b.token, 'update', { ...edited, task: { starred: false } })).status, 404)
     assert.equal((await write('shredder', a.token, 'update', { ...original, task: { starred: false } })).status, 409)
+    assert.equal((await write('shredder', a.token, 'update', { ...edited, task: { memo: false } })).status, 422)
     const completed = ok(await write('shredder', a.token, 'update', { ...edited, task: { status: 'completed' } }))
     const undone = ok(await write('shredder', a.token, 'undo', completed))
     const snapshot = ok(await request('shredder', a.token))
     assert.equal(snapshot.tasks[0].status, 'inProgress')
     assert.equal(snapshot.tasks[0].starred, true)
+    assert.equal(snapshot.tasks[0].memo, 'First\n\nSecond')
     assert.deepEqual(snapshot.tasks[0].due, { date: '2027-01-01', time: '09:10' })
     assert.deepEqual(snapshot.history, [])
     const again = ok(await write('shredder', a.token, 'update', { ...undone, task: { status: 'completed' } }))
-    const reopened = ok(await write('shredder', a.token, 'update', { ...again, task: { status: 'open', due: null } }))
+    const reopened = ok(await write('shredder', a.token, 'update', { ...again, task: { status: 'open', due: null, memo: '' } }))
     ok(await write('shredder', a.token, 'delete', reopened))
     const archive = ok(await request('shredder', a.token))
     assert.ok(archive.tasks[0].deletedAt)
     assert.equal(archive.tasks[0].due, null)
+    assert.equal(archive.tasks[0].memo, '')
     assert.equal(archive.history.length, 2)
     const completion = archive.history.find(item => item.kind === 'completed')
     assert.equal(completion.title, 'Edited')

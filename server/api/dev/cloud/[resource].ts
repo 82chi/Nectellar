@@ -2,7 +2,8 @@ import {
   createError, defineEventHandler, getHeader, getMethod, getRequestURL, getRouterParam, isError, readBody, setHeader, setResponseStatus,
 } from 'h3'
 import type { H3Event } from 'h3'
-import { cloudRPC, isLocalAddress, localSupabase, parseMutation, requireToken, verifyCloudUser } from '../../../utils/cloud-development'
+import { cloudRPC, isLocalAddress, localSupabase, parseMutation, requireToken, verifiedCloudUser } from '../../../utils/cloud-development'
+import { developmentGoogleConfig, developmentGoogleSession, requireDevelopmentOrigin } from '../../../utils/google-development'
 
 async function handleCloud(event: H3Event) {
   // Nitro's local worker can receive the request through a named pipe.
@@ -21,10 +22,20 @@ async function handleCloud(event: H3Event) {
     throw createError({ statusCode: 405, statusMessage: 'Method not allowed' })
   }
 
-  const token = requireToken(getHeader(event, 'authorization'))
   const connection = localSupabase(config.url, config.publishableKey)
   if (!connection) throw createError({ statusCode: 503, statusMessage: 'Local development database not configured' })
-  await verifyCloudUser(connection, token)
+  let token: string
+  if (String(useRuntimeConfig(event).googleDevelopment.enabled) === 'true') {
+    const google = developmentGoogleConfig(event)
+    if (!google) throw createError({ statusCode: 404, statusMessage: 'Not found' })
+    if (method === 'POST') requireDevelopmentOrigin(event)
+    const session = await developmentGoogleSession(event, google)
+    if (!session) throw createError({ statusCode: 401, statusMessage: 'Google session required' })
+    token = session.token
+  } else {
+    token = requireToken(getHeader(event, 'authorization'))
+    await verifiedCloudUser(connection, token)
+  }
 
   if (method === 'GET') return cloudRPC(connection, token, 'cloud_read', { p_resource: resource })
   if (getHeader(event, 'content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {

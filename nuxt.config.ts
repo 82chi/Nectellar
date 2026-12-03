@@ -3,7 +3,10 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   ssr: false,
-  runtimeConfig: { cloudDevelopment: { enabled: false, url: '', publishableKey: '' } },
+  runtimeConfig: {
+    cloudDevelopment: { enabled: false, url: '', publishableKey: '' },
+    googleDevelopment: { enabled: false, allowedSubject: '' },
+  },
   devtools: { enabled: false },
   devServer: { host: '127.0.0.1' },
   css: ['~/assets/css/main.css', '~/assets/css/orbit.css', '~/assets/css/shredder.css', '~/assets/css/auth-preview.css'],

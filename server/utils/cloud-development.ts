@@ -52,8 +52,9 @@ function invalid(): never {
 
 function validTask(input: unknown, creating: boolean) {
   if (!object(input) || Object.keys(input).length === 0) return false
-  if (!keys(input, creating ? ['title', 'due'] : ['title', 'due', 'status', 'starred'])) return false
+  if (!keys(input, creating ? ['title', 'memo', 'due'] : ['title', 'memo', 'due', 'status', 'starred'])) return false
   if ((creating || 'title' in input) && (typeof input.title !== 'string' || !input.title.trim())) return false
+  if ('memo' in input && typeof input.memo !== 'string') return false
   if ('status' in input && input.status !== 'open' && input.status !== 'inProgress' && input.status !== 'completed') return false
   if ('starred' in input && typeof input.starred !== 'boolean') return false
   const due = input.due
@@ -126,7 +127,7 @@ async function responseJSON(response: Response): Promise<unknown> {
   }
 }
 
-export async function verifyCloudUser(connection: LocalSupabase, token: string) {
+export async function verifiedCloudUser(connection: LocalSupabase, token: string) {
   const response = await callSupabase(connection, token, '/auth/v1/user')
   if ([400, 401, 403].includes(response.status)) throw createError({ statusCode: 401, statusMessage: 'Invalid session' })
   if (!response.ok) throw createError({ statusCode: 503, statusMessage: 'Development auth unavailable' })
@@ -134,6 +135,7 @@ export async function verifyCloudUser(connection: LocalSupabase, token: string) 
   if (!object(user) || typeof user.id !== 'string' || user.role !== 'authenticated' || user.is_anonymous !== false) {
     throw createError({ statusCode: 403, statusMessage: 'Authenticated account required' })
   }
+  return { id: user.id, identities: user.identities }
 }
 
 const databaseErrors: Record<string, [number, string]> = {

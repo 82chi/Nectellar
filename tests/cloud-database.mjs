@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 
-const files = ['20261129000100_cloud_schema.sql', '20261129000200_cloud_api.sql']
+const files = ['20261129000100_cloud_schema.sql', '20261129000200_cloud_api.sql', '20261203000100_shredder_memo.sql']
 const a = '00000000-0000-4000-8000-000000000001'
 const b = '00000000-0000-4000-8000-000000000002'
 const event = {
@@ -29,7 +29,8 @@ test('cloud migrations on local PostgreSQL with simulated Auth claims', async t 
     `)
     await db.query('insert into auth.users values ($1),($2)', [a, b])
     const migrations = await Promise.all(files.map(file => readFile(new URL('../supabase/migrations/' + file, import.meta.url), 'utf8')))
-    for (const sql of migrations) await db.exec(sql)
+    await db.exec(migrations[0])
+    await db.exec(migrations[1])
     const as = (user, operation, options = {}) => db.transaction(async tx => {
       await tx.exec(options.role === 'anon' ? 'set local role anon' : 'set local role authenticated')
       await tx.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: user, is_anonymous: options.anonymous ?? false })])
@@ -39,6 +40,18 @@ test('cloud migrations on local PostgreSQL with simulated Auth claims', async t 
       (await tx.query('select nectellar_api.cloud_read($1) as result', [resource])).rows[0].result, options)
     const mutate = (user, action, body, id = randomUUID()) => as(user, async tx =>
       (await tx.query('select nectellar_api.cloud_mutate($1,$2,$3) as result', [action, id, JSON.stringify(body)])).rows[0].result)
+
+    await t.test('additive memo migration preserves existing rows and receipts', async () => {
+      const requestId = randomUUID()
+      const input = { task: { title: 'Before memo' } }
+      const record = await mutate(a, 'task.create', input, requestId)
+      const completed = await mutate(a, 'task.update', { ...record, task: { status: 'completed' } })
+      await mutate(a, 'task.delete', completed)
+      const before = await read(a, 'shredder')
+      await db.exec(migrations[2])
+      assert.deepEqual(await read(a, 'shredder'), { tasks: [{ ...before.tasks[0], memo: '' }], history: before.history })
+      assert.deepEqual(await mutate(a, 'task.create', input, requestId), record)
+    })
 
     await t.test('least privilege, forced RLS, and unauthenticated or anonymous denial', async () => {
       const flags = await db.query("select relrowsecurity, relforcerowsecurity from pg_class where relnamespace = 'nectellar_private'::regnamespace and relkind = 'r'")
@@ -89,43 +102,48 @@ test('cloud migrations on local PostgreSQL with simulated Auth claims', async t 
     })
 
     await t.test('Shredder completion, reopen, undo, deadlines, owner isolation and cross-task constraints', async () => {
-      const open = await mutate(a, 'task.create', { task: { title: 'Open' } })
+      const open = await mutate(a, 'task.create', { task: { title: 'Open', memo: 'A\n\nB' } })
       const other = await mutate(b, 'task.create', { task: { title: 'Private' } })
       const task = await mutate(a, 'task.update', { ...open, task: {
         title: 'Edited', starred: true, status: 'inProgress', due: { date: '2027-01-01', time: '06:10' },
       } })
       await assert.rejects(mutate(b, 'task.update', { ...task, task: { starred: false } }), denied('PT404'))
       await assert.rejects(mutate(a, 'task.update', { ...task, task: { due: { date: null, time: '10:00' } } }), denied('PT422'))
+      await assert.rejects(mutate(a, 'task.update', { ...task, task: { memo: null } }), denied('PT422'))
       const completed = await mutate(a, 'task.update', { ...task, task: { status: 'completed' } })
       const snapshot = await read(a, 'shredder')
       assert.equal(snapshot.history[0].from, 'inProgress')
       assert.equal(snapshot.history[0].title, 'Edited')
       assert.equal(snapshot.history[0].starred, true)
-      assert.equal(snapshot.tasks[0].currentCompletionId, snapshot.history[0].id)
-      assert.deepEqual(snapshot.tasks[0].due, { date: '2027-01-01', time: '06:10' })
+      assert.equal(snapshot.tasks.find(item => item.id === task.id).currentCompletionId, snapshot.history[0].id)
+      assert.equal(snapshot.tasks.find(item => item.id === task.id).memo, 'A\n\nB')
+      assert.deepEqual(snapshot.tasks.find(item => item.id === task.id).due, { date: '2027-01-01', time: '06:10' })
       const undone = await mutate(a, 'task.undo', completed)
-      assert.equal((await read(a, 'shredder')).tasks[0].status, 'inProgress')
-      assert.deepEqual((await read(a, 'shredder')).history, [])
+      const active = (await read(a, 'shredder')).tasks.find(item => item.id === task.id)
+      assert.equal(active.status, 'inProgress')
+      assert.equal(active.memo, 'A\n\nB')
+      assert.equal((await read(a, 'shredder')).history.some(item => item.taskId === task.id), false)
       await assert.rejects(mutate(a, 'task.undo', undone), denied('PT409'))
 
       const again = await mutate(a, 'task.update', { ...undone, task: { status: 'completed' } })
-      const reopened = await mutate(a, 'task.update', { ...again, task: { status: 'open', due: null } })
+      const reopened = await mutate(a, 'task.update', { ...again, task: { status: 'open', due: null, memo: '' } })
       await mutate(a, 'task.delete', reopened)
       const archive = await read(a, 'shredder')
-      assert.deepEqual(archive.history.map(item => item.kind).sort(), ['completed', 'reopened'])
-      assert.equal(archive.history.find(item => item.kind === 'reopened').completionId, archive.history.find(item => item.kind === 'completed').id)
-      assert.ok(archive.tasks[0].deletedAt)
-      assert.equal(archive.tasks[0].due, null)
+      assert.deepEqual(archive.history.filter(item => item.taskId === task.id).map(item => item.kind).sort(), ['completed', 'reopened'])
+      assert.equal(archive.history.find(item => item.kind === 'reopened').completionId, archive.history.find(item => item.taskId === task.id && item.kind === 'completed').id)
+      assert.ok(archive.tasks.find(item => item.id === task.id).deletedAt)
+      assert.equal(archive.tasks.find(item => item.id === task.id).due, null)
+      assert.equal(archive.tasks.find(item => item.id === task.id).memo, '')
       assert.equal((await read(b, 'shredder')).tasks[0].title, 'Private')
 
       await assert.rejects(as(b, tx => tx.query(
         "insert into nectellar_private.shredder_history(task_id,kind,to_status,completion_id) values ($1,'reopened','open',$2)",
-        [other.id, archive.history.find(item => item.kind === 'completed').id],
+        [other.id, archive.history.find(item => item.taskId === task.id && item.kind === 'completed').id],
       )), denied('23503'))
       const ownOther = await mutate(a, 'task.create', { task: { title: 'Another' } })
       await assert.rejects(as(a, tx => tx.query(
         "update nectellar_private.shredder_tasks set status='completed', current_completion_id=$1 where id=$2",
-        [archive.history.find(item => item.kind === 'completed').id, ownOther.id],
+        [archive.history.find(item => item.taskId === task.id && item.kind === 'completed').id, ownOther.id],
       )), denied('23503'))
     })
 
