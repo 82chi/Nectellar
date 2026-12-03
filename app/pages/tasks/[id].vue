@@ -11,7 +11,7 @@ const back = computed(() => route.query.from === 'history' ? '/tasks/history' : 
 const backLabel = computed(() => t(back.value === '/tasks/history' ? 'backHistory' : 'back'))
 const task = computed(() => store.data.value.tasks.find(entry => entry.id === route.params.id))
 const original = shallowRef<ShredderTask>()
-const draft = reactive({ title: '', status: 'open' as TaskStatus, starred: false, date: '', time: '' })
+const draft = reactive({ title: '', memo: '', status: 'open' as TaskStatus, starred: false, date: '', time: '' })
 const initial = ref('')
 const busy = ref(false)
 const error = ref<TaskNotice | null>(null)
@@ -23,7 +23,7 @@ useHead(() => ({ title: t('detail') + ' · Nectellar' }))
 watch(task, value => {
   if (!value || busy.value || dirty.value) return
   original.value = value
-  Object.assign(draft, { title: value.title, status: value.status, starred: value.starred, date: value.due?.date ?? '', time: value.due?.time ?? '' })
+  Object.assign(draft, { title: value.title, memo: value.memo ?? '', status: value.status, starred: value.starred, date: value.due?.date ?? '', time: value.due?.time ?? '' })
   initial.value = JSON.stringify(draft)
 }, { immediate: true })
 
@@ -43,7 +43,7 @@ async function save(remove = false) {
   if (remove && !window.confirm(t('confirmDelete'))) return
   busy.value = true
   error.value = await store.perform(repository => remove ? repository.remove(expected) : repository.update(expected, {
-    title: draft.title, status: draft.status, starred: draft.starred,
+    title: draft.title, memo: draft.memo, status: draft.status, starred: draft.starred,
     due: draft.date ? { date: draft.date, time: draft.time || null } : null,
   }))
   busy.value = false
@@ -71,10 +71,22 @@ async function save(remove = false) {
             id="shredder-task-title"
             v-model="draft.title"
             name="shredder-task-title"
-            rows="3"
+            rows="1"
             inputmode="text"
             autocomplete="off"
             required
+            @compositionstart="onCompositionStart"
+            @compositionend="onCompositionEnd"
+            @keydown="onTitleKeydown"
+          />
+        </label>
+        <label>{{ t('memo') }}
+          <textarea
+            v-model="draft.memo"
+            name="shredder-task-memo"
+            rows="4"
+            inputmode="text"
+            autocomplete="off"
             @compositionstart="onCompositionStart"
             @compositionend="onCompositionEnd"
             @keydown="onTitleKeydown"

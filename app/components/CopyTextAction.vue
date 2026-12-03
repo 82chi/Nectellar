@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { Copy, X } from '@lucide/vue'
+import { Check, Copy, X } from '@lucide/vue'
 import { copyMessages } from '../i18n/copy'
 
-const props = defineProps<{ label: string; disabled?: boolean; getText?: () => string }>()
+const props = defineProps<{ label: string; disabled?: boolean; getText?: () => string; iconFeedback?: boolean }>()
 defineSlots<{ default?: (props: { copy: (text: string) => Promise<void>; pending: boolean }) => unknown }>()
 const { preferences } = usePreferences()
 const messages = computed(() => copyMessages[preferences.value.language])
@@ -13,6 +13,7 @@ const id = useId()
 const opened = ref(false)
 const pending = ref(false)
 const copied = ref(false)
+const copyCount = ref(0)
 const manualText = ref<string | null>(null)
 let timer: ReturnType<typeof setTimeout> | undefined
 let disposed = false
@@ -37,21 +38,28 @@ function selectText() {
   fallback.value?.select()
 }
 
+function clearSuccess() {
+  copied.value = false
+  clearTimeout(timer)
+}
+
 async function copy(text: string) {
   if (pending.value) return
   const fromDialog = dialog.value?.open
   pending.value = true
-  copied.value = false
-  clearTimeout(timer)
+  if (!props.iconFeedback) clearSuccess()
   try {
     if (!navigator.clipboard?.writeText) throw new Error('Clipboard API unavailable')
     await navigator.clipboard.writeText(text)
     if (disposed || (fromDialog && !dialog.value?.open)) return
     dialog.value?.close()
+    clearTimeout(timer)
     copied.value = true
-    timer = setTimeout(() => { copied.value = false }, 2400)
+    copyCount.value++
+    timer = setTimeout(clearSuccess, props.iconFeedback ? 1500 : 2400)
   } catch {
     if (disposed || (fromDialog && !dialog.value?.open)) return
+    clearSuccess()
     manualText.value = text
     openDialog()
     await nextTick()
@@ -76,11 +84,17 @@ onBeforeUnmount(() => {
   <div class="copy-action">
     <button
       ref="trigger" class="round-control copy-trigger" type="button" :aria-label="label"
+      :class="{ 'copy-trigger--copied': iconFeedback && copied }"
       :disabled="disabled || pending" :aria-haspopup="getText ? undefined : 'dialog'"
       :aria-expanded="getText ? undefined : opened" :aria-controls="id"
       @click="activate"
-    ><Copy aria-hidden="true" /></button>
-    <p class="copy-status" role="status">{{ copied ? messages.copied : '' }}</p>
+    >
+      <Check v-if="iconFeedback && copied" aria-hidden="true" />
+      <Copy v-else aria-hidden="true" />
+    </button>
+    <p class="copy-status" :class="{ 'sr-only': iconFeedback }" role="status">
+      <span v-if="copied" :key="copyCount">{{ messages.copied }}</span>
+    </p>
     <dialog
       :id="id" ref="dialog" class="settings-dialog copy-panel" :aria-labelledby="id + '-title'"
       @close="onClose" @click.self="dialog?.close()"
@@ -108,7 +122,17 @@ onBeforeUnmount(() => {
 .copy-action { flex: none; margin-inline-start: auto; }
 .copy-trigger { width: 2.75rem; padding: 0; border-radius: .75rem; }
 .copy-trigger:disabled { opacity: .55; }
-.copy-status:not(:empty) {
+.copy-trigger.copy-trigger--copied {
+  border-color: #a4c8ad;
+  background: #deeee1;
+  color: #24613a;
+}
+[data-theme="dark"] .copy-trigger.copy-trigger--copied {
+  border-color: #446b50;
+  background: #274532;
+  color: #b4e1bf;
+}
+.copy-status:not(.sr-only):not(:empty) {
   position: fixed;
   z-index: 12;
   inset-inline: 0;

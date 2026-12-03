@@ -54,6 +54,7 @@ export function shredderCopyText(tasks: readonly ShredderTask[], language: Langu
       const due = task.due ? [task.due.date, task.due.time].filter(Boolean).join(' ') : copy.unset
       const fields = ['■ ' + line(task.title), copy.status + labels[task.status], copy.due + due]
       if (task.starred) fields.push(copy.star)
+      if (task.memo?.trim()) fields.push(copy.memo.trimEnd(), task.memo)
       return fields.join('\n')
     })
   return [copy.taskList, copy.scope + copy.active, '', entries.length ? entries.join('\n\n') : copy.noTasks].join('\n')

@@ -1,6 +1,6 @@
 const ja = {
   subtitle: 'タスク管理', addTask: 'タスクを追加', addPlaceholder: 'タスクを追加…',
-  title: 'タスク名', status: '状態', open: '未着手', inProgress: '進行中', completed: '完了',
+  title: 'タスク名', memo: 'メモ', status: '状態', open: '未着手', inProgress: '進行中', completed: '完了',
   star: 'Star を付ける', unstar: 'Star を外す', starred: 'Star 付き',
   due: '期限', dueDate: '期限日', dueTime: '期限時刻（任意）', noDue: '期限なし',
   overdue: '期限超過', apply: '適用', cancel: 'キャンセル', save: '保存', delete: '削除',
@@ -22,7 +22,7 @@ export type ShredderMessage = keyof typeof ja
 
 const en = {
   subtitle: 'Task management', addTask: 'Add task', addPlaceholder: 'Add a task…',
-  title: 'Task name', status: 'Status', open: 'Not started', inProgress: 'In progress', completed: 'Completed',
+  title: 'Task name', memo: 'Notes', status: 'Status', open: 'Not started', inProgress: 'In progress', completed: 'Completed',
   star: 'Star task', unstar: 'Unstar task', starred: 'Starred',
   due: 'Due date', dueDate: 'Due date', dueTime: 'Due time (optional)', noDue: 'No due date',
   overdue: 'Overdue', apply: 'Apply', cancel: 'Cancel', save: 'Save', delete: 'Delete',

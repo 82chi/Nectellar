@@ -57,9 +57,10 @@ test('ORBiT keeps overlapping days, excludes an empty midnight boundary and emit
 })
 
 test('Shredder copies active tasks in the native sort order with due times and Star', () => {
-  const starred = task('Starred', { status: 'inProgress', starred: true })
+  const starred = task('Starred', { status: 'inProgress', starred: true, memo: 'First line\n\nSecond line' })
   const tasks = [
-    task('No deadline'), task('Gone', { deletedAt: stamp }), task('Done', { status: 'completed' }),
+    task('No deadline', { memo: ' \n ' }), task('Gone', { deletedAt: stamp, memo: 'Hidden' }),
+    task('Done', { status: 'completed', memo: 'Also hidden' }),
     task('Timed', { due: { date: '2026-12-01', time: '09:25' } }), starred, starred,
     task('Date only', { due: { date: '2026-12-01', time: null } }),
   ]
@@ -67,12 +68,12 @@ test('Shredder copies active tasks in the native sort order with due times and S
   const result = shredderCopyText(tasks, 'en')
   assert.equal(result, [
     'Shredder Tasks', 'Scope: Not started and in progress', '',
-    '■ Starred', 'Status: In progress', 'Due: Not set', 'Star: Yes', '',
+    '■ Starred', 'Status: In progress', 'Due: Not set', 'Star: Yes', 'Notes:', 'First line', '', 'Second line', '',
     '■ Timed', 'Status: Not started', 'Due: 2026-12-01 09:25', '',
     '■ Date only', 'Status: Not started', 'Due: 2026-12-01', '',
     '■ No deadline', 'Status: Not started', 'Due: Not set',
   ].join('\n'))
-  assert.match(shredderCopyText(tasks, 'ja'), /状態：進行中\n期限：未設定\nStar：あり/)
+  assert.match(shredderCopyText(tasks, 'ja'), /状態：進行中\n期限：未設定\nStar：あり\nメモ：\nFirst line\n\nSecond line/)
   assert.match(shredderCopyText(tasks.filter(item => item.deletedAt || item.status === 'completed'), 'ja'), /対象タスクなし$/)
   assert.deepEqual(tasks, before)
 })
