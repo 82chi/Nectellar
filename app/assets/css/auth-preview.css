@@ -4,6 +4,8 @@
   --auth-tint: #eee3f3;
   --auth-line: #e3d9e5;
   --auth-accent: #75538c;
+  --auth-check: #20743c;
+  --auth-check-tint: #e7f3e8;
   --auth-wave: #e1cbed;
   --auth-shadow: 0 5px 16px #3d27420d;
   position: relative;
@@ -22,6 +24,8 @@
   --auth-tint: #3a2d42;
   --auth-line: #4e4055;
   --auth-accent: #ceb5e5;
+  --auth-check: #a1dfa9;
+  --auth-check-tint: #243c2d;
   --auth-wave: #40304d;
   --auth-shadow: 0 5px 16px #07030a40;
 }
@@ -65,7 +69,7 @@
 
 .auth-login-actions, .auth-profile-actions { display: grid; gap: .65rem; text-align: center; }
 .auth-login-actions { padding-block-end: clamp(.55rem, 8dvh, 4.75rem); }
-.auth-google, .auth-continue {
+.auth-google, .auth-continue, .auth-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -77,7 +81,7 @@
   font-weight: 650;
 }
 
-.auth-login-actions > :is(form, .auth-google) {
+.auth-login-actions > :is(form, .auth-google, .auth-open) {
   justify-self: center;
   width: min(100%, 360px);
 }
@@ -90,6 +94,42 @@
   box-shadow: var(--auth-shadow);
 }
 .auth-google-icon { flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; background: white; border-radius: .35rem; }
+.auth-session-check { display: grid; min-height: 50px; place-items: center; }
+.auth-signed-in {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  margin-block-end: .65rem;
+  font-size: .9rem;
+  font-weight: 620;
+}
+.auth-signed-in-icon {
+  display: grid;
+  flex: none;
+  width: 1.85rem;
+  height: 1.85rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--auth-check-tint);
+  color: var(--auth-check);
+}
+.auth-open {
+  min-height: 52px;
+  padding-inline: 1rem;
+  border-color: transparent;
+  background: #6e4186;
+  color: #fff;
+  box-shadow: var(--auth-shadow);
+}
+.auth-open svg { flex: none; }
+@media (hover: hover) {
+  .auth-open:hover { background: #603675; }
+  .auth-logout:hover { background: var(--auth-tint); }
+}
+.auth-open:active { background: #543066; }
+.auth-open:focus-visible { outline-color: var(--auth-accent); }
+.auth-logout { min-height: 52px; color: var(--auth-accent); }
 .auth-continue { background: var(--auth-tint); color: var(--auth-accent); }
 .auth-preview-note { color: var(--muted); font-size: .8125rem; }
 .auth-preview-link {
