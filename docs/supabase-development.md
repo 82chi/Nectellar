@@ -65,12 +65,33 @@ Data APIに公開するのは `nectellar_api` のRPC 2本だけ。内部テー�
 
 ## 開発用Google認証
 
-- `NUXT_GOOGLE_DEVELOPMENT_ENABLED=true` と `NUXT_GOOGLE_DEVELOPMENT_ALLOWED_SUBJECT` に本人のGoogle `sub` を設定する。Supabase Authが記録したGoogle identityの `sub` で確認する。メールアドレスで判定しない。ユーザーのデータ所有者は引き続きSupabase Auth UUID。
-- 既定OFF。許可されるWebオリジンは `http://127.0.0.1:4324`、上流はローカルのSupabaseだけ。開発フラグ有効時は、既存の `/auth/login` でGoogle認証へ進める。初回プロフィールはプレビューのまま。通常の全画面はIndexedDBを使用する。
-- OAuthはSupabase AuthのPKCE。コード交換はNitro内で行い、短命の検証Cookieと `HttpOnly; SameSite=Lax` のセッションCookieを使用する。固定HTTPループバックでの検証に限り `Secure` を省略する。将来HTTPSに移す際はSecure必須とし、固定のHTTPSオリジンで検証する。
-- Google Cloud **Google Auth Platform → Clients** に開発専用のWebアプリクライアントを用意する。Google側の承認済みリダイレクトURIはSupabase Auth側の `/auth/v1/callback`。ローカルは `http://127.0.0.1:55321/auth/v1/callback`、ホスト型では確認済みの開発プロジェクトDashboardに表示されたURL。**Audience → Test users** で本人のテスト利用を許可する。
-- ローカルのOAuth実機検証では、隔離した設定で `auth.external.google` を有効にし、client_idとsecretは環境変数参照で与える。ホスト型はSupabase Dashboard **Authentication → Sign In / Providers → Google** に開発クライアントを登録し、**URL Configuration → Redirect URLs** に `http://127.0.0.1:4324/api/dev/auth/callback` を完全一致で登録する。ホスト型OAuthは、確認済み開発エンドポイントと資格情報を運用設定に固定する次工程で接続する。
-- OAuth境界のローカルテストは、専用スタックとNitroをGoogle開発フラグ付きで起動し、同じローカル公開キーを渡して `node --test tests/google-development-local.mjs` を実行する。PKCE、コールバック拒否、同一オリジン、Bearer単独の拒否を確認する。Googleでの実ログインには開発プロバイダー設定が別途必要。
-- Googleプロバイダー検証後、同じ利用者の2セッションでORBiT、Shredderの再取得と競合を確認し、ログアウト、期限切れ、同時更新、別アカウントの拒否を実ブラウザーで検証する。IndexedDB移行は合成データで先にドライランし、バックアップ・移行先・衝突件数を承認前に提示する。
+開発用のNuxtは `http://127.0.0.1:4324` にだけバインドする。Authの接続先は専用ローカルSupabaseか、承認済みのホスト型プロジェクト `cggekavwntpgztxxonhs`。ホスト型では認証とセッションの検証を行う。ホスト型データのRPCはこの工程では公開せず、既存画面はIndexedDBを使用する。
+
+### Google Cloud Console・Supabase Dashboard
+
+1. Google Cloud Consoleで開発専用プロジェクトを選ぶ。**Google Auth Platform → Branding** でアプリ名を `Nectellar Dev` にし、本人のサポート用メールと連絡先を設定する。**Audience** は `External` の `Testing` のまま、**Test users** に本人のアカウントを追加する。**Data Access** は `openid`、`email`、`profile` の基本スコープまで。
+2. **Google Auth Platform → Clients → Create client** で `Web application` の `Nectellar Dev Web` を作る。Authorized JavaScript origins は `http://127.0.0.1:4324`、Authorized redirect URIs は `https://cggekavwntpgztxxonhs.supabase.co/auth/v1/callback`。
+3. **開発Supabase → Authentication → URL Configuration** の Site URL は `http://127.0.0.1:4324`、Redirect URLs は `http://127.0.0.1:4324/api/dev/auth/callback` を完全一致で登録する。GoogleからSupabaseへのコールバックと、SupabaseからNitroへの戻り先は別のURL。
+4. **Authentication → Sign In / Providers → Google** を有効化し、開発用Client IDとClient Secretを各欄に直接入力する。Skip nonce checks と Allow users without an email はオフのまま。Client SecretをNuxtやGitへ保存しない。
+
+### ローカル環境
+
+Git対象外の `.env.google-hosted.local` を使用する。publishableキーは対象の開発プロジェクトから取得し、環境変数に渡す。
+
+```dotenv
+NUXT_CLOUD_DEVELOPMENT_ENABLED=true
+NUXT_CLOUD_DEVELOPMENT_URL=https://cggekavwntpgztxxonhs.supabase.co
+NUXT_CLOUD_DEVELOPMENT_PUBLISHABLE_KEY=<開発プロジェクトのpublishableキー>
+NUXT_GOOGLE_DEVELOPMENT_ENABLED=true
+NUXT_GOOGLE_DEVELOPMENT_ALLOWED_SUBJECT=
+NUXT_GOOGLE_DEVELOPMENT_ACCESS_COOKIE_SECONDS=10
+```
+
+- 起動は `npm run dev -- --host 127.0.0.1 --port 4324 --dotenv .env.google-hosted.local`。検証ページは `http://127.0.0.1:4324/auth/login`。
+- 初回のホスト型ログインでは、許可するGoogleの `sub` が空の間、GoogleアカウントをSupabaseで確認した後に検証用セッションを失効させる。ブラウザーにアプリセッションは発行しない。本人が使ったことを確認済みのGoogle identityを開発DBから読み取り、`NUXT_GOOGLE_DEVELOPMENT_ALLOWED_SUBJECT` に設定してから再起動し、本人として再ログインする。複数の候補がある場合は自動選択しない。
+- ローカルSupabaseのAuthプロバイダーを使う場合は、隔離した設定で `auth.external.google` を有効化し、開発用のclient_idとsecretを環境変数参照で渡す。Google側のコールバックは `http://127.0.0.1:55321/auth/v1/callback`。ローカルSupabaseの場合は最初から許可する `sub` が必要。
+- OAuthはSupabase AuthのPKCE。コード交換・照会・更新・ログアウトはNitro内で実行する。HTTPループバックのみに限定し、Cookieは `HttpOnly; SameSite=Lax`。ローカルとホスト型のCookie名を分ける。本人はSupabaseで検証されたGoogle identityの `sub` で確認し、データ所有者は引き続きSupabase Auth UUID。HTTPS環境へ拡張する場合はSecure Cookieと固定のオリジンで検証する。
+- `NUXT_GOOGLE_DEVELOPMENT_ACCESS_COOKIE_SECONDS=10` は更新試験用。通常の初期値は3600秒で、実際のトークン寿命を超えない。ログイン後、10秒以上おいてセッション状態を再取得し、Supabase側で更新トークンのローテーションを照合する。
+- `node --test tests/google-development-hosted.mjs` でホスト型開発AuthへのPKCE開始、同一オリジン制約、ローカルCookieの分離、ホスト型RPCの遮断を確認する。実ログイン後は、本人と異なる所有者のRLSをロールバック付きSQLで検証する。Data APIを公開した状態での実JWTによるCRUDは後続の検証。
 
 公式資料 — [GoogleとSupabase Authの設定](https://supabase.com/docs/guides/auth/social-login/auth-google) · [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow) · [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) · [Data APIのスキーマ公開](https://supabase.com/docs/guides/api/securing-your-api) · [マイグレーション](https://supabase.com/docs/guides/local-development/database-migrations) · [バックアップ](https://supabase.com/docs/guides/platform/backups)

@@ -4,23 +4,35 @@ import { isLocalAddress, localSupabase, verifiedCloudUser } from './cloud-develo
 
 const origin = 'http://127.0.0.1:4324'
 const callback = '/api/dev/auth/callback'
-const accessCookie = 'nectellar-dev-access'
-const refreshCookie = 'nectellar-dev-refresh'
-const verifierCookie = 'nectellar-dev-pkce'
-const cookie = { path: '/api/dev', httpOnly: true, sameSite: 'lax' } as const
+export const hostedDevelopmentSupabaseUrl = 'https://cggekavwntpgztxxonhs.supabase.co'
+const cookie = { httpOnly: true, sameSite: 'lax' } as const
 const refreshLifetime = 7 * 24 * 60 * 60
 type Connection = NonNullable<ReturnType<typeof localSupabase>>
-type GoogleConfig = { connection: Connection, subject: string }
+const googleSubject = /^\d{1,255}$/
+type GoogleConfig = { connection: Connection, hosted: boolean, subject: string, accessCookieSeconds: number }
+
+function sessionCookies(config: GoogleConfig) {
+  // A JWT and refresh token are scoped to their issuing project.
+  const prefix = config.hosted ? 'nectellar-hosted-dev-' : 'nectellar-dev-'
+  return {
+    access: prefix + 'access', refresh: prefix + 'refresh', verifier: prefix + 'pkce',
+    options: { ...cookie, path: config.hosted ? '/api/dev/auth' : '/api/dev' },
+  }
+}
 
 export function developmentGoogleConfig(event: H3Event) {
   const address = event.node.req.socket.remoteAddress
   if (!import.meta.dev || (address && !isLocalAddress(address)) || getRequestURL(event).origin !== origin) return null
   const { cloudDevelopment, googleDevelopment } = useRuntimeConfig(event)
   if (String(cloudDevelopment.enabled) !== 'true' || String(googleDevelopment.enabled) !== 'true') return null
-  const connection = localSupabase(cloudDevelopment.url, cloudDevelopment.publishableKey)
-  const subject = googleDevelopment.allowedSubject
-  if (!connection || !/^\d{1,255}$/.test(subject)) return null
-  return { connection, subject }
+  const { url, publishableKey: key } = cloudDevelopment
+  const hosted = url === hostedDevelopmentSupabaseUrl
+  const connection = hosted && /^sb_publishable_[A-Za-z0-9_-]+$/.test(key) ? { url, key } : localSupabase(url, key)
+  const subject = String(googleDevelopment.allowedSubject)
+  const accessCookieSeconds = Number(googleDevelopment.accessCookieSeconds)
+  if (!connection || (!googleSubject.test(subject) && !(hosted && subject === ''))
+    || !Number.isInteger(accessCookieSeconds) || accessCookieSeconds < 1 || accessCookieSeconds > 3600) return null
+  return { connection, hosted, subject, accessCookieSeconds }
 }
 
 // A form POST initiated by the preview UI carries the browser's Origin header.
@@ -35,7 +47,7 @@ function base64url(bytes: Uint8Array) {
 export async function startDevelopmentGoogle(event: H3Event, config: GoogleConfig) {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)))
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-  setCookie(event, verifierCookie, verifier, { ...cookie, path: callback, maxAge: 300 })
+  setCookie(event, sessionCookies(config).verifier, verifier, { ...cookie, path: callback, maxAge: 300 })
   const authorize = new URL('/auth/v1/authorize', config.connection.url)
   authorize.search = new URLSearchParams({
     provider: 'google', redirect_to: origin + callback,
@@ -69,21 +81,25 @@ async function tokenRequest(connection: Connection, grant: 'pkce' | 'refresh_tok
   return { access: session.access_token as string, refresh: session.refresh_token as string, ttl: session.expires_in as number }
 }
 
-async function requireGoogleOwner(config: GoogleConfig, token: string) {
+async function requireGoogleIdentity(config: GoogleConfig, token: string) {
   const user = await verifiedCloudUser(config.connection, token)
   const identities: unknown = user.identities
   // Supabase verifies Google before recording the provider identity. User-editable metadata and email do not authorize.
-  if (!Array.isArray(identities) || !identities.some(identity =>
-    identity?.provider === 'google' && identity.identity_data?.sub === config.subject)) {
+  if (!Array.isArray(identities) || !identities.some(identity => {
+    const subject: unknown = identity?.identity_data?.sub
+    return identity?.provider === 'google' && typeof subject === 'string' && googleSubject.test(subject)
+      && (config.subject === '' || subject === config.subject)
+  })) {
     throw createError({ statusCode: 403, statusMessage: 'Google account not authorized' })
   }
   return { id: user.id }
 }
 
-function setSession(event: H3Event, session: Awaited<ReturnType<typeof tokenRequest>>) {
+function setSession(event: H3Event, config: GoogleConfig, session: Awaited<ReturnType<typeof tokenRequest>>) {
   // This route accepts only the fixed HTTP loopback origin. Any later HTTPS deployment requires Secure cookies.
-  setCookie(event, accessCookie, session.access, { ...cookie, maxAge: Math.min(session.ttl, 3600) })
-  setCookie(event, refreshCookie, session.refresh, { ...cookie, maxAge: refreshLifetime })
+  const { access, refresh, options } = sessionCookies(config)
+  setCookie(event, access, session.access, { ...options, maxAge: Math.min(session.ttl, config.accessCookieSeconds) })
+  setCookie(event, refresh, session.refresh, { ...options, maxAge: refreshLifetime })
 }
 
 async function revoke(connection: Connection, token: string) {
@@ -95,30 +111,41 @@ async function revoke(connection: Connection, token: string) {
 }
 
 export async function completeDevelopmentGoogle(event: H3Event, config: GoogleConfig, code: unknown) {
-  const verifier = getCookie(event, verifierCookie)
-  deleteCookie(event, verifierCookie, { ...cookie, path: callback })
+  const cookies = sessionCookies(config)
+  const verifier = getCookie(event, cookies.verifier)
+  deleteCookie(event, cookies.verifier, { ...cookie, path: callback })
   if (!verifier || !/^[\w-]{43}$/.test(verifier) || typeof code !== 'string'
     || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code)) {
     throw createError({ statusCode: 401, statusMessage: 'Invalid sign-in attempt' })
   }
   const session = await tokenRequest(config.connection, 'pkce', { auth_code: code, code_verifier: verifier })
   try {
-    await requireGoogleOwner(config, session.access)
+    await requireGoogleIdentity(config, session.access)
   } catch (error) {
     await revoke(config.connection, session.access).catch(() => {})
     throw error
   }
-  setSession(event, session)
+  if (!config.subject) {
+    // First sign-in creates the Google identity for an operator to pin. Never issue an application session here.
+    deleteCookie(event, cookies.access, cookies.options)
+    deleteCookie(event, cookies.refresh, cookies.options)
+    await revoke(config.connection, session.access)
+    return 'enrollment-required'
+  }
+  setSession(event, config, session)
+  return 'authenticated'
 }
 
 export async function developmentGoogleSession(event: H3Event, config: GoogleConfig) {
-  const token = getCookie(event, accessCookie)
-  if (token) return { user: await requireGoogleOwner(config, token), token }
-  const refresh = getCookie(event, refreshCookie)
+  if (!config.subject) return null
+  const cookies = sessionCookies(config)
+  const token = getCookie(event, cookies.access)
+  if (token) return { user: await requireGoogleIdentity(config, token), token }
+  const refresh = getCookie(event, cookies.refresh)
   if (!refresh) return null
   const session = await tokenRequest(config.connection, 'refresh_token', { refresh_token: refresh })
-  const user = await requireGoogleOwner(config, session.access)
-  setSession(event, session)
+  const user = await requireGoogleIdentity(config, session.access)
+  setSession(event, config, session)
   return { user, token: session.access }
 }
 
@@ -128,8 +155,9 @@ export async function endDevelopmentGoogle(event: H3Event, config: GoogleConfig)
     const session = await developmentGoogleSession(event, config)
     if (session) await revoke(config.connection, session.token)
   } finally {
-    deleteCookie(event, accessCookie, cookie)
-    deleteCookie(event, refreshCookie, cookie)
-    deleteCookie(event, verifierCookie, { ...cookie, path: callback })
+    const { access, refresh, verifier, options } = sessionCookies(config)
+    deleteCookie(event, access, options)
+    deleteCookie(event, refresh, options)
+    deleteCookie(event, verifier, { ...cookie, path: callback })
   }
 }

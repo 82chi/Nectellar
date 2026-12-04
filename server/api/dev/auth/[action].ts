@@ -22,8 +22,9 @@ export default defineEventHandler(async event => {
     }
     if (action === 'callback' && method === 'GET') {
       try {
-        await completeDevelopmentGoogle(event, config, getQuery(event).code)
-        return sendRedirect(event, '/auth/login', 303)
+        const outcome = await completeDevelopmentGoogle(event, config, getQuery(event).code)
+        const next = outcome === 'enrollment-required' ? '/auth/login?enrollment=pending' : '/auth/login'
+        return sendRedirect(event, next, 303)
       } catch {
         return sendRedirect(event, '/auth/login?error=oauth', 303)
       }

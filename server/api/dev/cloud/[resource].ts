@@ -3,7 +3,7 @@ import {
 } from 'h3'
 import type { H3Event } from 'h3'
 import { cloudRPC, isLocalAddress, localSupabase, parseMutation, requireToken, verifiedCloudUser } from '../../../utils/cloud-development'
-import { developmentGoogleConfig, developmentGoogleSession, requireDevelopmentOrigin } from '../../../utils/google-development'
+import { developmentGoogleConfig, developmentGoogleSession, hostedDevelopmentSupabaseUrl, requireDevelopmentOrigin } from '../../../utils/google-development'
 
 async function handleCloud(event: H3Event) {
   // Nitro's local worker can receive the request through a named pipe.
@@ -13,7 +13,7 @@ async function handleCloud(event: H3Event) {
     throw createError({ statusCode: 404, statusMessage: 'Not found' })
   }
   const config = useRuntimeConfig(event).cloudDevelopment
-  if (String(config.enabled) !== 'true') throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  if (String(config.enabled) !== 'true' || config.url === hostedDevelopmentSupabaseUrl) throw createError({ statusCode: 404, statusMessage: 'Not found' })
   const resource = getRouterParam(event, 'resource')
   if (resource !== 'orbit' && resource !== 'shredder') throw createError({ statusCode: 404, statusMessage: 'Not found' })
   const method = getMethod(event)

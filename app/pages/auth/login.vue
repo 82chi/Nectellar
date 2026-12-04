@@ -8,6 +8,7 @@ const copy = computed(() => authPreviewMessages[preferences.value.language])
 const route = useRoute()
 const session = ref<{ user: { id: string } | null }>()
 const authError = computed(() => session.value && route.query.error === 'oauth')
+const enrollmentPending = computed(() => session.value && route.query.enrollment === 'pending')
 if (import.meta.dev) {
   onMounted(async () => {
     session.value = await $fetch<typeof session.value>('/api/dev/auth/session').catch(() => undefined)
@@ -35,6 +36,7 @@ useHead(() => ({ title: copy.value.login + ' · Nectellar' }))
           <span class="auth-google-icon"><img src="/google-g.png" width="20" height="20" alt=""></span>
           {{ copy.google }}
         </button>
+        <p v-if="enrollmentPending" class="auth-preview-note" role="status">{{ copy.enrollmentPending }}</p>
         <p v-if="authError" class="auth-preview-note" role="alert">{{ copy.oauthError }}</p>
         <p v-if="!session" id="auth-login-preview" class="auth-preview-note">{{ copy.loginPreview }}</p>
         <NuxtLink to="/auth/profile" class="auth-preview-link">{{ copy.profilePreviewLink }}</NuxtLink>

@@ -5,7 +5,7 @@ export default defineNuxtConfig({
   ssr: false,
   runtimeConfig: {
     cloudDevelopment: { enabled: false, url: '', publishableKey: '' },
-    googleDevelopment: { enabled: false, allowedSubject: '' },
+    googleDevelopment: { enabled: false, allowedSubject: '', accessCookieSeconds: 3600 },
   },
   devtools: { enabled: false },
   devServer: { host: '127.0.0.1' },
