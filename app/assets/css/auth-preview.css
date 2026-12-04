@@ -77,7 +77,18 @@
   font-weight: 650;
 }
 
-.auth-google { background: var(--surface-raised); box-shadow: var(--auth-shadow); }
+.auth-login-actions > :is(form, .auth-google) {
+  justify-self: center;
+  width: min(100%, 360px);
+}
+
+.auth-google {
+  width: 100%;
+  min-height: 50px;
+  padding-inline: 1rem;
+  background: var(--surface-raised);
+  box-shadow: var(--auth-shadow);
+}
 .auth-google-icon { flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; background: white; border-radius: .35rem; }
 .auth-continue { background: var(--auth-tint); color: var(--auth-accent); }
 .auth-preview-note { color: var(--muted); font-size: .8125rem; }
