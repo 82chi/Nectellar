@@ -60,7 +60,7 @@ export async function handleDevelopmentSync(event: H3Event, config: Config) {
   }
   const method = getMethod(event)
   if (method !== 'GET' && method !== 'POST') throw createError({ statusCode: 405, statusMessage: 'Method not allowed' })
-  if (method === 'POST') requireDevelopmentOrigin(event)
+  if (method === 'POST') requireDevelopmentOrigin(event, config)
   const session = await developmentGoogleSession(event, config)
   if (!session) throw createError({ statusCode: 401, statusMessage: 'Google session required' })
   const owner = getHeader(event, 'x-nectellar-sync-owner')

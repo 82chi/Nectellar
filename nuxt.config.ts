@@ -1,18 +1,27 @@
 import tailwindcss from '@tailwindcss/vite'
 
+const { process: { env } } = globalThis as typeof globalThis & {
+  process: { env: Record<string, string | undefined> }
+}
+const devProxyHost = env.NUXT_GOOGLE_DEVELOPMENT_HTTPS_ORIGIN
+  ?.match(/^https:\/\/([a-z0-9-]+\.[a-z0-9-]+\.ts\.net)$/)?.[1]
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   ssr: false,
   runtimeConfig: {
     cloudDevelopment: { enabled: false, url: '', publishableKey: '' },
-    googleDevelopment: { enabled: false, allowedSubject: '', accessCookieSeconds: 3600 },
+    googleDevelopment: { enabled: false, allowedSubject: '', accessCookieSeconds: 3600, httpsOrigin: '' },
     syncDevelopmentEnabled: false,
     public: { syncWorkspace: false },
   },
   devtools: { enabled: false },
   devServer: { host: '127.0.0.1' },
   css: ['~/assets/css/main.css', '~/assets/css/orbit.css', '~/assets/css/shredder.css', '~/assets/css/auth-preview.css'],
-  vite: { plugins: [tailwindcss()] },
+  vite: {
+    plugins: [tailwindcss()],
+    server: { allowedHosts: devProxyHost ? [devProxyHost] : [] },
+  },
   typescript: { strict: true },
   app: {
     head: {

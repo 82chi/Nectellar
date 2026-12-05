@@ -28,7 +28,7 @@ async function handleCloud(event: H3Event) {
   if (String(useRuntimeConfig(event).googleDevelopment.enabled) === 'true') {
     const google = developmentGoogleConfig(event)
     if (!google) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-    if (method === 'POST') requireDevelopmentOrigin(event)
+    if (method === 'POST') requireDevelopmentOrigin(event, google)
     const session = await developmentGoogleSession(event, google)
     if (!session) throw createError({ statusCode: 401, statusMessage: 'Google session required' })
     token = session.token

@@ -2,42 +2,47 @@ import { createError, deleteCookie, getCookie, getHeader, getRequestURL, setCook
 import type { H3Event } from 'h3'
 import { isLocalAddress, localSupabase, verifiedCloudUser } from './cloud-development'
 
-const origin = 'http://127.0.0.1:4324'
+const loopbackOrigin = 'http://127.0.0.1:4324'
 const callback = '/api/dev/auth/callback'
 export const hostedDevelopmentSupabaseUrl = 'https://cggekavwntpgztxxonhs.supabase.co'
 const cookie = { httpOnly: true, sameSite: 'lax' } as const
 const refreshLifetime = 7 * 24 * 60 * 60
 type Connection = NonNullable<ReturnType<typeof localSupabase>>
 const googleSubject = /^\d{1,255}$/
-type GoogleConfig = { connection: Connection, hosted: boolean, subject: string, accessCookieSeconds: number }
+type GoogleConfig = { connection: Connection; hosted: boolean; subject: string; accessCookieSeconds: number; origin: string }
 
 function sessionCookies(config: GoogleConfig) {
   // A JWT and refresh token are scoped to their issuing project.
   const prefix = config.hosted ? 'nectellar-hosted-dev-' : 'nectellar-dev-'
   return {
     access: prefix + 'access', refresh: prefix + 'refresh', verifier: prefix + 'pkce',
-    options: { ...cookie, path: config.hosted ? '/api/dev/auth' : '/api/dev' },
+    options: { ...cookie, secure: config.origin.startsWith('https:'), path: config.hosted ? '/api/dev/auth' : '/api/dev' },
   }
 }
 
 export function developmentGoogleConfig(event: H3Event) {
   const address = event.node.req.socket.remoteAddress
-  if (!import.meta.dev || (address && !isLocalAddress(address)) || getRequestURL(event).origin !== origin) return null
+  if (!import.meta.dev || (address && !isLocalAddress(address))) return null
   const { cloudDevelopment, googleDevelopment } = useRuntimeConfig(event)
   if (String(cloudDevelopment.enabled) !== 'true' || String(googleDevelopment.enabled) !== 'true') return null
+  const origin = getRequestURL(event, { xForwardedHost: false }).origin
+  const httpsOrigin = String(googleDevelopment.httpsOrigin)
+  const secure = origin !== loopbackOrigin
+  // Only a fixed tailnet name on a loopback-bound server may use the HTTPS path.
+  if (secure && (origin !== httpsOrigin || !/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(httpsOrigin))) return null
   const { url, publishableKey: key } = cloudDevelopment
   const hosted = url === hostedDevelopmentSupabaseUrl
   const connection = hosted && /^sb_publishable_[A-Za-z0-9_-]+$/.test(key) ? { url, key } : localSupabase(url, key)
   const subject = String(googleDevelopment.allowedSubject)
   const accessCookieSeconds = Number(googleDevelopment.accessCookieSeconds)
-  if (!connection || (!googleSubject.test(subject) && !(hosted && subject === ''))
+  if (!connection || (!googleSubject.test(subject) && !(hosted && !secure && subject === ''))
     || !Number.isInteger(accessCookieSeconds) || accessCookieSeconds < 1 || accessCookieSeconds > 3600) return null
-  return { connection, hosted, subject, accessCookieSeconds }
+  return { connection, hosted, subject, accessCookieSeconds, origin }
 }
 
 // A form POST initiated by the preview UI carries the browser's Origin header.
-export function requireDevelopmentOrigin(event: H3Event) {
-  if (getHeader(event, 'origin') !== origin) throw createError({ statusCode: 403, statusMessage: 'Invalid request origin' })
+export function requireDevelopmentOrigin(event: H3Event, config: GoogleConfig) {
+  if (getHeader(event, 'origin') !== config.origin) throw createError({ statusCode: 403, statusMessage: 'Invalid request origin' })
 }
 
 function base64url(bytes: Uint8Array) {
@@ -47,10 +52,11 @@ function base64url(bytes: Uint8Array) {
 export async function startDevelopmentGoogle(event: H3Event, config: GoogleConfig) {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)))
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-  setCookie(event, sessionCookies(config).verifier, verifier, { ...cookie, path: callback, maxAge: 300 })
+  const { verifier: verifierName, options } = sessionCookies(config)
+  setCookie(event, verifierName, verifier, { ...options, path: callback, maxAge: 300 })
   const authorize = new URL('/auth/v1/authorize', config.connection.url)
   authorize.search = new URLSearchParams({
-    provider: 'google', redirect_to: origin + callback,
+    provider: 'google', redirect_to: config.origin + callback,
     code_challenge: base64url(new Uint8Array(digest)),
     code_challenge_method: 's256', scopes: 'openid email profile',
   }).toString()
@@ -96,7 +102,6 @@ async function requireGoogleIdentity(config: GoogleConfig, token: string) {
 }
 
 function setSession(event: H3Event, config: GoogleConfig, session: Awaited<ReturnType<typeof tokenRequest>>) {
-  // This route accepts only the fixed HTTP loopback origin. Any later HTTPS deployment requires Secure cookies.
   const { access, refresh, options } = sessionCookies(config)
   setCookie(event, access, session.access, { ...options, maxAge: Math.min(session.ttl, config.accessCookieSeconds) })
   setCookie(event, refresh, session.refresh, { ...options, maxAge: refreshLifetime })
@@ -113,7 +118,7 @@ async function revoke(connection: Connection, token: string) {
 export async function completeDevelopmentGoogle(event: H3Event, config: GoogleConfig, code: unknown) {
   const cookies = sessionCookies(config)
   const verifier = getCookie(event, cookies.verifier)
-  deleteCookie(event, cookies.verifier, { ...cookie, path: callback })
+  deleteCookie(event, cookies.verifier, { ...cookies.options, path: callback })
   if (!verifier || !/^[\w-]{43}$/.test(verifier) || typeof code !== 'string'
     || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code)) {
     throw createError({ statusCode: 401, statusMessage: 'Invalid sign-in attempt' })
@@ -158,6 +163,6 @@ export async function endDevelopmentGoogle(event: H3Event, config: GoogleConfig)
     const { access, refresh, verifier, options } = sessionCookies(config)
     deleteCookie(event, access, options)
     deleteCookie(event, refresh, options)
-    deleteCookie(event, verifier, { ...cookie, path: callback })
+    deleteCookie(event, verifier, { ...options, path: callback })
   }
 }

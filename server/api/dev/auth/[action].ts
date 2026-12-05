@@ -19,7 +19,7 @@ export default defineEventHandler(async event => {
       return { user: session?.user ?? null }
     }
     if (action === 'start' && method === 'POST') {
-      requireDevelopmentOrigin(event)
+      requireDevelopmentOrigin(event, config)
       return sendRedirect(event, await startDevelopmentGoogle(event, config), 303)
     }
     if (action === 'callback' && method === 'GET') {
@@ -32,7 +32,7 @@ export default defineEventHandler(async event => {
       }
     }
     if (action === 'logout' && method === 'POST') {
-      requireDevelopmentOrigin(event)
+      requireDevelopmentOrigin(event, config)
       await endDevelopmentGoogle(event, config)
       return sendRedirect(event, '/auth/login', 303)
     }

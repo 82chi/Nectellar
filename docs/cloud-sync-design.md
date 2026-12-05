@@ -28,7 +28,7 @@ GPSの自動取得座標は実行中のメモリにのみあり、OSの位置情
 
 第一案はTailscale Serveで、開発PCとiPhoneだけが参加するtailnetから、別ポートの隔離Nuxtを開く構成。合成データ用に別オリジンを使い、許可対象を検証端末に限定する。対象PCはCLIを利用できるが、tailnetへの接続とHTTPS設定が必要。公開機能のFunnelは使わない。[Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
 
-有効化前に、確定したHTTPS originをNitroとCSRF検証に固定し、ローカルプロキシからの通信に限定する。認証Cookieには `Secure; HttpOnly; SameSite=Lax` を付ける。開発Supabaseの **Authentication → URL Configuration → Redirect URLs** へ `https://<開発ホスト名>/api/dev/auth/callback` を完全一致で追加する。GoogleからSupabaseへのコールバックは既存の開発プロジェクトの `https://cggekavwntpgztxxonhs.supabase.co/auth/v1/callback` のまま。既存のループバック設定は並行検証用に残す。[Supabase Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+有効化前に、確定したtailnetのHTTPS originを `NUXT_GOOGLE_DEVELOPMENT_HTTPS_ORIGIN` に設定する。Nitroはループバックにだけバインドし、Serveからの固定ホスト名とCSRFのOriginを照合する。HTTPSの認証Cookieには `Secure; HttpOnly; SameSite=Lax` を付ける。開発Supabaseの **Authentication → URL Configuration → Redirect URLs** へ `https://<開発ホスト名>/api/dev/auth/callback` を完全一致で追加する。GoogleからSupabaseへのコールバックは既存の開発プロジェクトの `https://cggekavwntpgztxxonhs.supabase.co/auth/v1/callback` のまま。既存のループバック設定は並行検証用に残す。[Supabase Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
 
 ホスト型へのマイグレーション適用とRPC有効化は、開発専用Project Ref、既存データ、バックアップ、許可UUID、Data APIの公開範囲を揃えてから実施する。新しいHTTPSオリジン上のブラウザーは既存本番のIndexedDBを直接読み取れない。iPhoneのSafariとホーム画面アプリの保管領域についても、後日それぞれの元オリジンでエクスポートを照合する。
 
