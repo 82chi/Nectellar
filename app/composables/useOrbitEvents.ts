@@ -1,9 +1,11 @@
-import { getNectellarDatabase } from '../data/database'
+import { useWorkspaceDatabase } from '../data/sync-workspace'
 import type { OrbitEvent } from '../data/models'
 import { createOrbitRepository } from '../data/orbit'
 import { tokyoToday } from '../utils/orbit-dates'
 
 export function useOrbitEvents() {
+  const database = useWorkspaceDatabase()
+  const syncEpoch = useState('sync-workspace-epoch', () => 0)
   const events = useState<OrbitEvent[]>('orbit-events', () => [])
   const status = useState<'loading' | 'ready' | 'error'>('orbit-status', () => 'loading')
   const today = ref(tokyoToday())
@@ -14,12 +16,15 @@ export function useOrbitEvents() {
   async function refresh() {
     const request = ++current
     try {
-      const latest = await createOrbitRepository(getNectellarDatabase()).list()
+      const latest = await createOrbitRepository(database()).list()
       if (request !== current) return
       events.value = latest
       status.value = 'ready'
     } catch {
-      if (request === current) status.value = 'error'
+      if (request === current) {
+        if (import.meta.dev && syncEpoch.value) events.value = []
+        status.value = 'error'
+      }
     }
   }
 
@@ -36,6 +41,8 @@ export function useOrbitEvents() {
     channel?.postMessage('orbit-changed')
     return refresh()
   }
+
+  watch(syncEpoch, refresh)
 
   onMounted(() => {
     if (typeof BroadcastChannel !== 'undefined') {

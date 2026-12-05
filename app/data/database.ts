@@ -3,7 +3,7 @@ import type { OrbitEvent, RushEntry, ShredderHistoryEvent, ShredderTask } from '
 export const databaseName = 'nectellar'
 export const databaseVersion = 1
 
-interface StoreRecords {
+export interface StoreRecords {
   orbitEvents: OrbitEvent
   shredderTasks: ShredderTask
   shredderHistory: ShredderHistoryEvent

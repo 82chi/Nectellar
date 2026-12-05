@@ -1,0 +1,146 @@
+import { getNectellarDatabase } from './database'
+import type { createNectellarDatabase, StoreRecords } from './database'
+import type { OrbitEvent, ShredderTask } from './models'
+import type { Preferences } from './preferences'
+import { createSyncClient, SyncRequestError } from './sync'
+import type { SyncData } from './sync'
+import { selectRushEntries } from '../utils/rush'
+
+type Database = Pick<ReturnType<typeof createNectellarDatabase>, 'readAll' | 'readTaskSnapshot' | 'mutateRecord' | 'mutateTask' | 'mutateRushEntries'>
+type WorkspaceClient = ReturnType<typeof createSyncClient>
+type RecordData = Omit<OrbitEvent, 'id' | 'createdAt' | 'updatedAt'>
+
+function eventInput(event: OrbitEvent): RecordData {
+  const { title, startDate, endDate, allDay, startTime, endTime, color, memo } = event
+  return { title, startDate, endDate, allDay, startTime, endTime, color, memo }
+}
+
+export function makeSyncWorkspace(client: WorkspaceClient, changed: () => void) {
+  let accessible = true
+
+  async function readState() {
+    if (!accessible) throw new SyncRequestError(401)
+    return client.read()
+  }
+
+  async function synchronize() {
+    try {
+      const state = await client.synchronize()
+      accessible = true
+      changed()
+      return state
+    } catch (error) {
+      if (error instanceof SyncRequestError && [401, 403].includes(error.status)) {
+        accessible = false
+        changed()
+      }
+      throw error
+    }
+  }
+
+  async function snapshot() {
+    const state = await readState()
+    if (!state.snapshot) throw new Error('Cloud snapshot required')
+    return state.snapshot
+  }
+
+  async function submit(operation: string, payload: Record<string, unknown>) {
+    await readState()
+    await client.enqueue(operation, payload)
+    changed()
+    // A queued write is durable even when the network drops. Retrying uses the same ID.
+    await synchronize().catch(() => undefined)
+  }
+
+  const database: Database = {
+    async readAll<Name extends keyof StoreRecords>(store: Name) {
+      const data = (await snapshot()).data
+      const records: { [Key in keyof StoreRecords]: StoreRecords[Key][] } = {
+        orbitEvents: data.orbit?.events ?? [],
+        rushEntries: data.rush ?? [],
+        shredderTasks: data.shredder?.tasks ?? [],
+        shredderHistory: data.shredder?.history ?? [],
+      }
+      return records[store]
+    },
+    async readTaskSnapshot() {
+      const data = (await snapshot()).data
+      return data.shredder ?? { tasks: [], history: [] }
+    },
+    async mutateRecord(store, id, mutate) {
+      if (store !== 'orbitEvents') throw new Error('Unsupported workspace store')
+      const current = (await snapshot()).data.orbit?.events.find(event => event.id === id)
+      const operations = mutate(current as never)
+      if (current && operations.every(operation => operation.kind === 'add')) {
+        const dates = operations.map(operation => (operation as { record: OrbitEvent }).record.startDate)
+        return submit('orbit.duplicate', { id, revision: current.revision, dates })
+      }
+      const [operation] = operations
+      if (!operation || operations.length !== 1) throw new Error('Unsupported ORBiT operation')
+      if (operation.kind === 'add') return submit('orbit.create', { event: eventInput(operation.record as OrbitEvent) })
+      if (!current) throw new Error('Current cloud event required')
+      if (operation.kind === 'delete') return submit('orbit.delete', { id, revision: current.revision })
+      return submit('orbit.update', { id, revision: current.revision, event: eventInput(operation.record as OrbitEvent) })
+    },
+    async mutateTask(id, mutate) {
+      const data = (await snapshot()).data.shredder
+      const current = data?.tasks.find(task => task.id === id)
+      const completion = data?.history.find(event => event.id === current?.currentCompletionId)
+      const { task, deleteHistory } = mutate(current, completion)
+      const { title, memo, due, status, starred }: ShredderTask = task
+      if (!current) return submit('task.create', { task: { title, memo, due } })
+      const key = { id, revision: current.revision }
+      if (deleteHistory) return submit('task.undo', key)
+      if (task.deletedAt) return submit('task.delete', key)
+      return submit('task.update', { ...key, task: { title, memo, due, status, starred } })
+    },
+    async mutateRushEntries(mutate) {
+      const { data, revisions } = await snapshot()
+      const entries = data.rush ?? []
+      const { puts, deletedId } = mutate(entries)
+      const byId = new Map(entries.map(entry => [entry.id, entry]))
+      if (deletedId !== undefined) byId.delete(deletedId)
+      for (const entry of puts) byId.set(entry.id, entry)
+      return submit('rush.replace', { revision: revisions.rush, value: selectRushEntries([...byId.values()], '') })
+    },
+  }
+
+  async function savePreferences(changes: Partial<Preferences>, current: Preferences) {
+    const { revisions } = await snapshot()
+    if (changes.language !== undefined) await submit('preference.language', { revision: revisions.language, value: changes.language })
+    if (changes.theme !== undefined) await submit('preference.theme', { revision: revisions.theme, value: changes.theme })
+    if ('weatherMode' in changes || 'weatherLocation' in changes) {
+      const next = { ...current, ...changes }
+      await submit('preference.weather', { revision: revisions.weather, value: { mode: next.weatherMode, location: next.weatherLocation } })
+    }
+  }
+
+  return { database, synchronize, readState, savePreferences, resolve: client.resolve }
+}
+
+let workspace: ReturnType<typeof makeSyncWorkspace> | undefined
+
+export function setSyncWorkspace(value: typeof workspace) {
+  workspace = value
+}
+
+export function getSyncWorkspace() {
+  return workspace
+}
+
+export function useWorkspaceDatabase() {
+  const remote = import.meta.dev && String(useRuntimeConfig().public.syncWorkspace) === 'true'
+  return (): Database => {
+    if (!remote) return getNectellarDatabase()
+    if (!workspace) throw new Error('Authenticated sync workspace required')
+    return workspace.database
+  }
+}
+
+export function cloudPreferences(data: Partial<SyncData> | undefined, fallback: Preferences): Preferences {
+  return {
+    language: data?.language ?? fallback.language, theme: data?.theme ?? fallback.theme,
+    weatherMode: data?.weather?.mode ?? fallback.weatherMode,
+    weatherLocation: data?.weather ? data.weather.location : fallback.weatherLocation,
+  }
+}

@@ -3,6 +3,7 @@ import {
   completeDevelopmentGoogle, developmentGoogleConfig, developmentGoogleSession, endDevelopmentGoogle,
   requireDevelopmentOrigin, startDevelopmentGoogle,
 } from '../../../utils/google-development'
+import { handleDevelopmentSync } from '../../../utils/sync-development'
 
 export default defineEventHandler(async event => {
   setHeader(event, 'Cache-Control', 'no-store')
@@ -12,6 +13,7 @@ export default defineEventHandler(async event => {
   const method = getMethod(event)
   try {
     if (!config) throw createError({ statusCode: 404, statusMessage: 'Not found' })
+    if (action === 'sync') return await handleDevelopmentSync(event, config)
     if (action === 'session' && method === 'GET') {
       const session = await developmentGoogleSession(event, config)
       return { user: session?.user ?? null }
@@ -38,6 +40,6 @@ export default defineEventHandler(async event => {
   } catch (error) {
     const statusCode = isError(error) ? error.statusCode : 500
     setResponseStatus(event, statusCode)
-    return { statusCode, statusMessage: statusCode < 500 && isError(error) ? error.statusMessage : 'Development auth request failed' }
+    return { statusCode, statusMessage: statusCode < 500 && isError(error) ? error.statusMessage : 'Development request failed' }
   }
 })

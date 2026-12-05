@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CalendarDays, ChevronDown, Ellipsis, X } from '@lucide/vue'
-import { getNectellarDatabase } from '../data/database'
+import { useWorkspaceDatabase } from '../data/sync-workspace'
 import type { OrbitEvent } from '../data/models'
 import { createOrbitRepository, orbitColors, OrbitConflict, OrbitValidationError } from '../data/orbit'
 import type { OrbitInput, OrbitInputIssue } from '../data/orbit'
@@ -178,6 +178,8 @@ async function persist(operation: () => Promise<unknown>) {
   }
 }
 
+const database = useWorkspaceDatabase()
+
 function save() {
   if (datePicker.value || !draft.endDate) return
   return persist(() => {
@@ -186,7 +188,7 @@ function save() {
       startTime: draft.allDay ? null : draft.startTime || null,
       endTime: draft.allDay ? null : draft.endTime || null,
     }
-    const repository = createOrbitRepository(getNectellarDatabase())
+    const repository = createOrbitRepository(database())
     return props.event ? repository.update(props.event, input) : repository.add(input)
   })
 }
@@ -194,13 +196,13 @@ function save() {
 function duplicate() {
   const source = props.event
   if (source && copyDates.value.length) {
-    void persist(() => createOrbitRepository(getNectellarDatabase()).duplicate(source, copyDates.value))
+    void persist(() => createOrbitRepository(database()).duplicate(source, copyDates.value))
   }
 }
 
 function remove() {
   const source = props.event
-  if (source) void persist(() => createOrbitRepository(getNectellarDatabase()).remove(source))
+  if (source) void persist(() => createOrbitRepository(database()).remove(source))
 }
 </script>
 

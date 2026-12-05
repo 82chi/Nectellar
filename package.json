@@ -15,7 +15,8 @@
     "typecheck": "nuxt typecheck",
     "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/*.test.ts",
     "test:mobile": "node tests/mobile-ui.browser.mjs",
-    "test:db": "node --test tests/cloud-database.mjs",
+    "test:db": "node --test tests/cloud-database.mjs tests/cloud-sync-database.mjs",
+    "test:sync:browser": "node tests/cloud-sync.browser.mjs",
     "test:cloud-local": "node --test tests/cloud-local.mjs"
   },
   "dependencies": {

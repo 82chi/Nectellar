@@ -31,7 +31,7 @@ function chooseManual() {
   useManualLocation()
 }
 
-function submit() {
+async function submit() {
   if (mode.value !== 'manual' || locating.value) return
   error.value = null
   const label = name.value.trim()
@@ -43,8 +43,8 @@ function submit() {
     error.value = 'invalidLocation'
     return
   }
-  if (save({ weatherLocation: location, weatherMode: 'manual' })) {
-    useManualLocation()
+  if (await save({ weatherLocation: location, weatherMode: 'manual' })) {
+    await useManualLocation(false)
     dialog.value?.close()
   } else {
     error.value = 'preferencesError'

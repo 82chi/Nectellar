@@ -155,7 +155,7 @@ const databaseErrors: Record<string, [number, string]> = {
   '23514': [422, 'Invalid cloud mutation'],
 }
 
-export async function cloudRPC(connection: LocalSupabase, token: string, rpc: 'cloud_read' | 'cloud_mutate', body: object) {
+export async function cloudRPC(connection: LocalSupabase, token: string, rpc: 'cloud_read' | 'cloud_mutate' | 'sync_read' | 'sync_write', body: object) {
   const response = await callSupabase(connection, token, '/rest/v1/rpc/' + rpc, body)
   const result = await responseJSON(response)
   if (response.ok) return result

@@ -60,7 +60,7 @@ export function useWeather() {
       return
     }
 
-    if (fromButton && mode.value !== 'auto' && !save({ weatherMode: 'auto' })) {
+    if (fromButton && mode.value !== 'auto' && !await save({ weatherMode: 'auto' })) {
       locationIssue.value = 'preferencesError'
       return
     }
@@ -75,12 +75,12 @@ export function useWeather() {
     return locate(true)
   }
 
-  function useManualLocation() {
+  async function useManualLocation(persist = true) {
     clearLocationRequest()
     locationIssue.value = null
-    if (preferences.value.weatherMode === 'manual') return
+    if (!persist || preferences.value.weatherMode === 'manual') return
     paused.value = true
-    if (save({ weatherMode: 'manual' })) paused.value = false
+    if (await save({ weatherMode: 'manual' })) paused.value = false
     else locationIssue.value = 'preferencesError'
   }
 

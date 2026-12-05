@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { readFile, readdir } from 'node:fs/promises'
+import { test } from 'node:test'
+import { PGlite } from '@electric-sql/pglite'
+
+test('full sync on a disposable PostgreSQL database', async () => {
+  const db = new PGlite()
+  const a = randomUUID()
+  const b = randomUUID()
+  const outsider = randomUUID()
+  try {
+    await db.exec(String.raw`
+      create role anon nologin;
+      create role authenticated nologin;
+      create schema auth;
+      create table auth.users(id uuid primary key);
+      create function auth.jwt() returns jsonb language sql stable as
+        'select nullif(current_setting(''request.jwt.claims'', true), '''')::jsonb';
+      create function auth.uid() returns uuid language sql stable as
+        'select (auth.jwt()->>''sub'')::uuid';
+      grant usage on schema auth to anon, authenticated;
+    `)
+    await db.query('insert into auth.users values ($1), ($2), ($3)', [a, b, outsider])
+    const directory = new URL('../supabase/migrations/', import.meta.url)
+    for (const file of (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()) {
+      await db.exec(await readFile(new URL(file, directory), 'utf8'))
+    }
+    await db.query('insert into nectellar_private.sync_members values ($1), ($2)', [a, b])
+    const call = (owner, sql, values, options = {}) => db.transaction(async tx => {
+      await tx.exec(options.anon ? 'set local role anon' : 'set local role authenticated')
+      await tx.query("select set_config('request.jwt.claims',$1,true)", [
+        JSON.stringify({ sub: owner, is_anonymous: options.anonymous ?? false }),
+      ])
+      return (await tx.query(sql, values)).rows[0].value
+    })
+    const read = (owner, after = null, options) => call(owner, 'select nectellar_api.sync_read($1) as value', [after], options)
+    const write = (owner, operation, payload, id = randomUUID()) => call(owner,
+      'select nectellar_api.sync_write($1,$2,$3) as value', [operation, id, JSON.stringify(payload)])
+    const code = expected => error => error.code === expected
+    await assert.rejects(read(null, null, { anon: true }), code('42501'))
+    await assert.rejects(read(a, null, { anonymous: true }), code('PT403'))
+    await assert.rejects(read(outsider), code('PT403'))
+    await assert.rejects(write(outsider, 'preference.theme', { revision: '0', value: 'dark' }), code('PT403'))
+    await assert.rejects(call(a, 'insert into nectellar_private.sync_members values ($1)', [outsider]), code('42501'))
+    const empty = await read(a)
+    assert.equal(empty.cursor, '0')
+    assert.deepEqual(empty.data, {
+      orbit: { events: [] }, shredder: { tasks: [], history: [] }, rush: [], language: null, theme: null, weather: null,
+    })
+    const event = { title: 'Synthetic', startDate: '2026-12-31', endDate: '2027-01-01', allDay: false,
+      startTime: '19:05', endTime: '00:00', color: 'green', memo: 'ORBiT note' }
+    const schedule = await write(a, 'orbit.create', { event })
+    const task = await write(a, 'task.create', { task: { title: 'Synthetic task', memo: 'First\nSecond' } })
+    const completed = await write(a, 'task.update', { ...task, task: { status: 'completed' } })
+    const first = { id: 'first', name: 'First', url: 'https://example.com', kind: 'link' }
+    const second = { id: 'second', name: 'Second', url: 'https://example.com', kind: 'webApp' }
+    const order = await write(a, 'rush.replace', { revision: '0', value: [first, second] })
+    const language = { revision: '0', value: 'en' }
+    const key = randomUUID()
+    const response = await write(a, 'preference.language', language, key)
+    assert.deepEqual(await write(a, 'preference.language', language, key), response)
+    await assert.rejects(write(a, 'preference.language', { ...language, value: 'ja' }, key), code('PT409'))
+    await write(a, 'preference.theme', { revision: '0', value: 'dark' })
+    const weather = { mode: 'auto', location: { name: 'Synthetic city', latitude: 35, longitude: 139 } }
+    await write(a, 'preference.weather', { revision: '0', value: weather })
+    const snapshot = await read(a)
+    assert.deepEqual(snapshot.data.weather, weather)
+    assert.equal(snapshot.data.language, 'en')
+    assert.equal(snapshot.data.theme, 'dark')
+    assert.equal(snapshot.data.orbit.events[0].memo, event.memo)
+    assert.equal(snapshot.data.shredder.tasks[0].memo, 'First\nSecond')
+    assert.equal(snapshot.data.shredder.history[0].kind, 'completed')
+    assert.deepEqual(await read(a, snapshot.cursor), { ...snapshot, data: {} })
+    assert.deepEqual((await read(b)).data, empty.data)
+    await assert.rejects(write(b, 'orbit.delete', schedule), code('PT404'))
+    await assert.rejects(write(a, 'preference.weather', { revision: snapshot.revisions.weather,
+      value: { ...weather, location: { ...weather.location, latitude: 91 } } }), code('23514'))
+    assert.deepEqual(await read(a), snapshot)
+    await write(a, 'rush.replace', { revision: order.revision, value: [second, first] })
+    await assert.rejects(write(a, 'rush.replace', { revision: order.revision, value: [] }), code('PT409'))
+    const otherDevice = await read(a, snapshot.cursor)
+    assert.deepEqual(Object.keys(otherDevice.data), ['rush'])
+    assert.deepEqual(otherDevice.data.rush.map(row => [row.id,row.position]), [['second',0], ['first',1]])
+    await write(a, 'rush.replace', { revision: otherDevice.revisions.rush, value: [second] })
+    const removed = await read(a)
+    await assert.rejects(write(a, 'rush.replace', { revision: removed.revisions.rush, value: [first, second] }), code('PT422'))
+    await write(a, 'orbit.delete', schedule)
+    await write(a, 'task.update', { ...completed, task: { status: 'inProgress' } })
+    const delta = await read(a, removed.cursor)
+    assert.equal(delta.data.orbit.events.length, 0)
+    assert.equal(delta.data.shredder.history.length, 2)
+    assert.deepEqual((await read(b)).data, empty.data)
+
+    const seed = (owner, id, records, preferences) => call(owner,
+      'select nectellar_api.sync_seed($1,$2,$3) as value', [id, JSON.stringify(records), JSON.stringify(preferences)])
+    const at = '2026-12-05T00:00:00.000Z'
+    const backup = {
+      orbitEvents: [{ ...event, id: 'existing-orbit-id', createdAt: at, updatedAt: at }],
+      shredderTasks: [{
+        id: 'existing-task-id', title: 'Retained deleted task', memo: 'Multi\nline',
+        status: 'completed', starred: true, due: { date: '2027-01-01', time: null },
+        currentCompletionId: 'existing-completion-id', createdAt: at, updatedAt: at, deletedAt: at,
+      }],
+      shredderHistory: [{
+        id: 'existing-completion-id', taskId: 'existing-task-id', kind: 'completed',
+        occurredAt: at, from: 'open', title: 'Retained deleted task', starred: true,
+      }],
+      rushEntries: [{ ...second, position: 0 }],
+    }
+    const exportId = randomUUID()
+    await assert.rejects(seed(b, exportId, backup, {}), code('PT403'))
+    await db.query('update nectellar_private.sync_members set can_seed = true where owner_id = $1', [b])
+    await assert.rejects(seed(b, exportId, { ...backup, shredderHistory: [] }, {}), code('23503'))
+    assert.deepEqual(await read(b), { ...empty, owner: b })
+    const preferences = { theme: 'dark', weather }
+    assert.deepEqual(await seed(b, exportId, backup, preferences), {
+      counts: { orbitEvents: 1, shredderTasks: 1, shredderHistory: 1, rushEntries: 1 },
+    })
+    assert.deepEqual(await seed(b, exportId, backup, preferences), await seed(b, exportId, backup, preferences))
+    assert.equal((await read(b)).data.shredder.history[0].id, backup.shredderHistory[0].id)
+    assert.equal((await read(b)).data.shredder.tasks[0].memo, backup.shredderTasks[0].memo)
+    assert.equal((await read(b)).data.shredder.tasks[0].deletedAt, backup.shredderTasks[0].deletedAt)
+    assert.equal((await read(b)).data.orbit.events[0].id, backup.orbitEvents[0].id)
+    assert.equal((await read(b)).data.rush[0].id, second.id)
+    await assert.rejects(seed(b, exportId, backup, { theme: 'light' }), code('PT409'))
+    await assert.rejects(seed(b, randomUUID(), backup, preferences), code('PT409'))
+  } finally {
+    await db.close()
+  }
+})

@@ -1,5 +1,7 @@
 import { preferencesKey, readPreferences } from '../data/preferences'
 import type { Preferences } from '../data/preferences'
+import { cloudPreferences, getSyncWorkspace } from '../data/sync-workspace'
+import type { SyncState } from '../data/sync'
 import { en, ja } from '../i18n/messages'
 import type { Message } from '../i18n/messages'
 
@@ -15,14 +17,23 @@ function initialPreferences() {
 }
 
 export function usePreferences() {
-  const preferences = useState<Preferences>('preferences', initialPreferences)
+  const remote = import.meta.dev && String(useRuntimeConfig().public.syncWorkspace) === 'true'
+  const preferences = useState<Preferences>('preferences', remote ? () => readPreferences() : initialPreferences)
   const saveError = useState('preferences-save-error', () => false)
+  const synced = useState<SyncState | null>('sync-workspace-state', () => null)
+  const displayed = computed(() => remote ? cloudPreferences(synced.value?.snapshot?.data, preferences.value) : preferences.value)
 
-  function save(changes: Partial<Preferences>) {
-    const next = { ...preferences.value, ...changes }
+  async function save(changes: Partial<Preferences>) {
+    const next = { ...displayed.value, ...changes }
     try {
-      window.localStorage.setItem(preferencesKey, JSON.stringify(next))
-      preferences.value = next
+      if (remote) {
+        const workspace = getSyncWorkspace()
+        if (!workspace) throw new Error('Authenticated sync workspace required')
+        await workspace.savePreferences(changes, displayed.value)
+      } else {
+        window.localStorage.setItem(preferencesKey, JSON.stringify(next))
+        preferences.value = next
+      }
       saveError.value = false
       return true
     } catch {
@@ -32,8 +43,8 @@ export function usePreferences() {
   }
 
   function t(key: Message) {
-    return (preferences.value.language === 'ja' ? ja : en)[key]
+    return (displayed.value.language === 'ja' ? ja : en)[key]
   }
 
-  return { preferences: readonly(preferences), saveError: readonly(saveError), save, t }
+  return { preferences: displayed, saveError: readonly(saveError), save, t }
 }

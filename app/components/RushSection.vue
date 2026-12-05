@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Plus, Search, X, Zap } from '@lucide/vue'
 import Sortable from 'sortablejs'
-import { getNectellarDatabase } from '../data/database'
+import { useWorkspaceDatabase } from '../data/sync-workspace'
 import type { RushEntry } from '../data/models'
 import { createRushRepository, RushConflict, RushInputError } from '../data/rush'
 import type { RushInput } from '../data/rush'
@@ -10,6 +10,8 @@ import { rushHoldDelay, selectRushEntries } from '../utils/rush'
 
 const { t } = usePreferences()
 const label = useRushText()
+const database = useWorkspaceDatabase()
+const syncEpoch = useState('sync-workspace-epoch', () => 0)
 const entries = shallowRef<RushEntry[]>([])
 const status = ref<'loading' | 'ready' | 'error'>('loading')
 const query = ref('')
@@ -42,7 +44,7 @@ async function toggleSearch() {
 }
 
 function repository() {
-  return createRushRepository(getNectellarDatabase())
+  return createRushRepository(database())
 }
 
 async function refresh() {
@@ -54,9 +56,14 @@ async function refresh() {
     entries.value = saved
     status.value = 'ready'
   } catch {
-    if (load === generation && !dragging.value) status.value = 'error'
+    if (load === generation && !dragging.value) {
+      if (import.meta.dev && syncEpoch.value) entries.value = []
+      status.value = 'error'
+    }
   }
 }
+
+watch(syncEpoch, refresh)
 
 async function commit(operation: () => Promise<void>): Promise<RushLabel | null> {
   if (busy.value) return 'saveError'

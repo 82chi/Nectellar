@@ -16,6 +16,22 @@
 
 GPSの自動取得座標は実行中のメモリにのみあり、OSの位置情報許可は端末固有。天気観測値、開閉状態、検索、編集中のUI、認証Cookieは同期・バックアップ対象から外す。Rushのアイコンは永続化されているURLを保存する。プロジェクト内に追加のIndexedDBストア、設定キー、サービスワーカーによる永続データは見当たらない。Googleの本人判定には開発側の許可済みSubjectを使い、DBの所有者はSupabase Auth UUIDで管理する。
 
+## 開発ブランチでの実装
+
+- `20261205000100_cloud_sync.sql` を追加。ORBiT、Shredder、完了履歴の既存テーブルを再利用し、Rush、設定、同期カーソル、許可メンバーを追加。RPCは本人JWTと `sync_members` の行を要求する。同期APIは `GET/POST /api/dev/auth/sync`。既定で無効、ループバックの開発モードかつローカルSupabaseのみで有効。開発用ローカル環境で `NUXT_SYNC_DEVELOPMENT_ENABLED=true` と `NUXT_PUBLIC_SYNC_WORKSPACE=true` を両方指定する。
+- 差分の粒度は機能別で、設定のみ項目別。変更された機能の最新データを丸ごと取得するため、古い一覧の削除も反映できる。ローカルキャッシュは別のIndexedDBにAuth UUID単位で保管し、原本を読み書きしない。編集は操作ID付きで永続化し、再接続・再表示・定期取得で同期する。競合時は保留し、開発用の状態パネルで保留内容とクラウドの現在値を確認できる。最初の接続には有効なセッションと初回スナップショットが必要。保留中の編集はクラウド確定前の一覧には反映しない。
+- `app/data/sync-backup.ts` と開発専用の `/dev-backup` にデバイス別バックアップの読み取り、SHA-256照合、暗号化・復号、バックアップ同士の比較を用意。元の4ストアを読み取り専用でまとめて取得し、DBが存在しない場合は新設せずエラーにする。ソースごとに件数・ID・内容を比較し、同ID異内容と別ID同内容を自動統合しない。合成データによる復元試験はローカルのみ。
+- `20261205000200_cloud_seed.sql` に空のアカウントへの一括取り込みを用意。既定で誰にも付与しない `can_seed` が必要。ID・日時・履歴参照を保持し、既存クラウドデータがある場合は停止する。エクスポートIDとハッシュで再実行を識別し、途中失敗時は全件ロールバックする。Nitroに取り込み入口は設けていない。複数ソースの承認画面、大容量の分割ステージング、現在の本番オリジンで使うエクスポート導線は後続工程。
+- テストは `npm test`、`npm run test:db`、`npm run test:sync:browser`。ブラウザー試験はChromeとiPhone相当のWebKitを別々のプロファイルで起動し、合成Auth UUIDとローカルPGliteに限って同期を有効化する。実Googleセッションやホスト型Supabaseに書き込まない。
+
+## iPhone実機向けの開発HTTPS
+
+第一案はTailscale Serveで、開発PCとiPhoneだけが参加するtailnetから、別ポートの隔離Nuxtを開く構成。合成データ用に別オリジンを使い、許可対象を検証端末に限定する。対象PCはCLIを利用できるが、tailnetへの接続とHTTPS設定が必要。公開機能のFunnelは使わない。[Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve)
+
+有効化前に、確定したHTTPS originをNitroとCSRF検証に固定し、ローカルプロキシからの通信に限定する。認証Cookieには `Secure; HttpOnly; SameSite=Lax` を付ける。開発Supabaseの **Authentication → URL Configuration → Redirect URLs** へ `https://<開発ホスト名>/api/dev/auth/callback` を完全一致で追加する。GoogleからSupabaseへのコールバックは既存の開発プロジェクトの `https://cggekavwntpgztxxonhs.supabase.co/auth/v1/callback` のまま。既存のループバック設定は並行検証用に残す。[Supabase Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
+
+ホスト型へのマイグレーション適用とRPC有効化は、開発専用Project Ref、既存データ、バックアップ、許可UUID、Data APIの公開範囲を揃えてから実施する。新しいHTTPSオリジン上のブラウザーは既存本番のIndexedDBを直接読み取れない。iPhoneのSafariとホーム画面アプリの保管領域についても、後日それぞれの元オリジンでエクスポートを照合する。
+
 ## DBスキーマ
 
 適用済みのマイグレーション3本は履歴として保持する。以下は追加マイグレーションの案で、実行していない。

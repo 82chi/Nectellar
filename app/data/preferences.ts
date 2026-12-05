@@ -36,7 +36,7 @@ export function isWeatherLocation(value: unknown): value is WeatherLocation {
   return typeof name === 'string' && name.trim().length > 0 && name.length <= 60
 }
 
-export function readPreferences(storage?: Pick<Storage, 'getItem'>): Preferences {
+export function readPreferences(storage?: { getItem(key: string): string | null }): Preferences {
   try {
     const raw = storage?.getItem(preferencesKey)
     const value = raw ? JSON.parse(raw) as Partial<Preferences> | null : null

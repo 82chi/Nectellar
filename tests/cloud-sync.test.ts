@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { IDBFactory } from 'fake-indexeddb'
+import { createNectellarDatabase } from '../app/data/database.ts'
+import { captureDeviceBackup, compareDeviceBackups, decryptDeviceBackup, encryptDeviceBackup, prepareDeviceSeed } from '../app/data/sync-backup.ts'
+import { createSyncClient, SyncRequestError } from '../app/data/sync.ts'
+
+const owner = '00000000-0000-4000-8000-000000000001'
+const other = '00000000-0000-4000-8000-000000000002'
+const origin = 'https://example.test'
+const at = '2026-12-05T00:00:00.000Z'
+const event = { id: 'event', title: 'Synthetic', startDate: '2026-12-31', endDate: '2027-01-01',
+  allDay: false, startTime: '23:15', endTime: null, color: 'green' as const, memo: 'Line 1\nLine 2', createdAt: at, updatedAt: at }
+
+test('device backups preserve contents, distinguish missing DB, authenticate ciphertext, and detect conflicting IDs', async () => {
+  const phone = new IDBFactory()
+  const pc = new IDBFactory()
+  const storage = { getItem: () => '{"language":"ja","theme":"dark"}' }
+  const source = { label: 'iPhone', origin, container: 'standalone' as const }
+  await assert.rejects(captureDeviceBackup(source, phone, storage))
+  assert.deepEqual(await phone.databases(), [])
+  const phoneDB = createNectellarDatabase(phone)
+  const pcDB = createNectellarDatabase(pc)
+  await phoneDB.write([{ kind: 'put', store: 'orbitEvents', record: event }])
+  await pcDB.write([{ kind: 'put', store: 'orbitEvents', record: { ...event, memo: 'Other draft' } }])
+  const backup = await captureDeviceBackup(source, phone, storage)
+  assert.equal(backup.counts.orbitEvents, 1)
+  assert.deepEqual(backup.records.orbitEvents, [event])
+  assert.deepEqual(await phoneDB.readAll('orbitEvents'), [event])
+
+  const passphrase = 'synthetic passphrase for tests only'
+  const encrypted = await encryptDeviceBackup(backup, passphrase)
+  assert.ok(!JSON.stringify(encrypted).includes(event.title))
+  assert.deepEqual(await decryptDeviceBackup(encrypted, passphrase), backup)
+  assert.deepEqual(await prepareDeviceSeed(backup), {
+    p_export_id: backup.exportId, p_records: backup.records, p_preferences: { language: 'ja', theme: 'dark' },
+  })
+  await assert.rejects(decryptDeviceBackup(encrypted, 'incorrect passphrase'))
+  const pcBackup = await captureDeviceBackup({ label: 'PC', origin, container: 'desktop' }, pc, { getItem: () => null })
+  const comparison = await compareDeviceBackups(backup, pcBackup)
+  assert.deepEqual(comparison.records[0]?.conflicts, ['event'])
+  assert.deepEqual(comparison.preferenceDifferences, ['language', 'theme'])
+  assert.deepEqual((await compareDeviceBackups(backup, backup)).records[0]?.matches, ['event'])
+})
+
+test('devices retry lost responses without duplicating writes and retain conflicts and account-scoped drafts', async () => {
+  const phoneFactory = new IDBFactory()
+  const pcFactory = new IDBFactory()
+  let serverOwner = owner
+  let revision = '0'
+  let value: string | null = null
+  let dropResponse = false
+  let offline = false
+  const receipts = new Set<string>()
+  const fetcher: typeof fetch = async (url, init) => {
+    if (offline) throw new TypeError('Offline')
+    if (new Headers(init?.headers).get('x-nectellar-sync-owner') !== serverOwner) return new Response(null, { status: 403 })
+    if (init?.method === 'POST') {
+      const { requestId, payload } = JSON.parse(String(init.body))
+      if (!receipts.has(requestId)) {
+        if (payload.revision !== revision) return new Response(null, { status: 409 })
+        value = payload.value
+        revision = (BigInt(revision) + 1n).toString()
+        receipts.add(requestId)
+      }
+      if (dropResponse) throw new TypeError('Response lost')
+      return Response.json({ revision })
+    }
+    const after = new URL(String(url), origin).searchParams.get('after')
+    return Response.json({ owner: serverOwner, cursor: revision, revisions: { language: revision },
+      data: after === revision ? {} : { language: value } })
+  }
+  const pc = createSyncClient(owner, pcFactory, fetcher)
+  const phone = createSyncClient(owner, phoneFactory, fetcher)
+  await Promise.all([pc.synchronize(), phone.synchronize()])
+  await phone.enqueue('preference.language', { revision, value: 'en' })
+  dropResponse = true
+  await assert.rejects(phone.synchronize())
+  assert.equal(receipts.size, 1)
+  assert.equal((await phone.read()).pending.length, 1)
+  dropResponse = false
+  const resumed = createSyncClient(owner, phoneFactory, fetcher)
+  assert.equal((await resumed.synchronize()).pending.length, 0)
+  assert.equal(receipts.size, 1)
+  assert.equal((await pc.synchronize()).snapshot?.data.language, 'en')
+  await pc.enqueue('preference.language', { revision: '1', value: 'ja' })
+  await resumed.enqueue('preference.language', { revision: '1', value: 'en' })
+  assert.equal((await pc.synchronize()).snapshot?.data.language, 'ja')
+  const conflicting = (await resumed.synchronize()).pending[0]!
+  assert.equal(conflicting.blocked, 409)
+  assert.equal(conflicting.payload.value, 'en')
+  await resumed.resolve(conflicting.requestId, { revision: '2', value: 'en' })
+  offline = true
+  await assert.rejects(resumed.synchronize())
+  assert.equal((await resumed.read()).pending.length, 1)
+  offline = false
+  serverOwner = other
+  await assert.rejects(resumed.synchronize(), error => error instanceof SyncRequestError && error.status === 403)
+  assert.equal((await createSyncClient(other, phoneFactory, fetcher).read()).pending.length, 0)
+  serverOwner = owner
+  assert.equal((await resumed.synchronize()).pending.length, 0)
+  assert.equal((await pc.synchronize()).snapshot?.data.language, 'en')
+  assert.ok((await phoneFactory.databases()).every(db => db.name?.startsWith('nectellar-cloud-')))
+})
