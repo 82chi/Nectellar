@@ -44,3 +44,16 @@ test('private HTTPS preparation fixes origin and uses Secure auth cookies', asyn
   assert.equal(logout.statusCode, 303)
   assert.ok(logout.headers['set-cookie'].every(cookie => /;\s*Max-Age=0.*;\s*Secure/i.test(cookie)))
 })
+
+test('opt-in hosted sync still requires HTTPS and an authenticated session', {
+  skip: process.env.NECTELLAR_TEST_HOSTED_SYNC !== 'true',
+}, async () => {
+  const httpsGuest = await request('sync', {}, 'GET')
+  assert.equal(httpsGuest.statusCode, 401)
+  const httpsForeignOrigin = await request('sync', { Origin: 'https://wrong.fixture.ts.net' })
+  assert.equal(httpsForeignOrigin.statusCode, 403)
+  const loopback = await request('sync', {
+    Host: '127.0.0.1:4324', 'X-Forwarded-Proto': 'http', Origin: 'http://127.0.0.1:4324',
+  }, 'GET')
+  assert.equal(loopback.statusCode, 404)
+})

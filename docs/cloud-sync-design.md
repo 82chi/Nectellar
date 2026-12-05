@@ -18,7 +18,7 @@ GPSの自動取得座標は実行中のメモリにのみあり、OSの位置情
 
 ## 開発ブランチでの実装
 
-- `20261205000100_cloud_sync.sql` を追加。ORBiT、Shredder、完了履歴の既存テーブルを再利用し、Rush、設定、同期カーソル、許可メンバーを追加。RPCは本人JWTと `sync_members` の行を要求する。同期APIは `GET/POST /api/dev/auth/sync`。既定で無効、ループバックの開発モードかつローカルSupabaseのみで有効。開発用ローカル環境で `NUXT_SYNC_DEVELOPMENT_ENABLED=true` と `NUXT_PUBLIC_SYNC_WORKSPACE=true` を両方指定する。
+- `20261205000100_cloud_sync.sql` を追加。ORBiT、Shredder、完了履歴の既存テーブルを再利用し、Rush、設定、同期カーソル、許可メンバーを追加。RPCは本人JWTと `sync_members` の行を要求する。同期APIは `GET/POST /api/dev/auth/sync`。既定で無効。専用ローカルSupabaseでは `NUXT_SYNC_DEVELOPMENT_ENABLED=true` と `NUXT_PUBLIC_SYNC_WORKSPACE=true` を指定する。ホスト型は後述の同期専用RPCと固定HTTPS originも準備した後に有効化する。
 - 差分の粒度は機能別で、設定のみ項目別。変更された機能の最新データを丸ごと取得するため、古い一覧の削除も反映できる。ローカルキャッシュは別のIndexedDBにAuth UUID単位で保管し、原本を読み書きしない。編集は操作ID付きで永続化し、再接続・再表示・定期取得で同期する。競合時は保留し、開発用の状態パネルで保留内容とクラウドの現在値を確認できる。最初の接続には有効なセッションと初回スナップショットが必要。保留中の編集はクラウド確定前の一覧には反映しない。
 - `app/data/sync-backup.ts` と開発専用の `/dev-backup` にデバイス別バックアップの読み取り、SHA-256照合、暗号化・復号、バックアップ同士の比較を用意。元の4ストアを読み取り専用でまとめて取得し、DBが存在しない場合は新設せずエラーにする。ソースごとに件数・ID・内容を比較し、同ID異内容と別ID同内容を自動統合しない。合成データによる復元試験はローカルのみ。
 - `20261205000200_cloud_seed.sql` に空のアカウントへの一括取り込みを用意。既定で誰にも付与しない `can_seed` が必要。ID・日時・履歴参照を保持し、既存クラウドデータがある場合は停止する。エクスポートIDとハッシュで再実行を識別し、途中失敗時は全件ロールバックする。Nitroに取り込み入口は設けていない。複数ソースの承認画面、大容量の分割ステージング、現在の本番オリジンで使うエクスポート導線は後続工程。
@@ -31,6 +31,27 @@ GPSの自動取得座標は実行中のメモリにのみあり、OSの位置情
 有効化前に、確定したtailnetのHTTPS originを `NUXT_GOOGLE_DEVELOPMENT_HTTPS_ORIGIN` に設定する。Nitroはループバックにだけバインドし、Serveからの固定ホスト名とCSRFのOriginを照合する。HTTPSの認証Cookieには `Secure; HttpOnly; SameSite=Lax` を付ける。開発Supabaseの **Authentication → URL Configuration → Redirect URLs** へ `https://<開発ホスト名>/api/dev/auth/callback` を完全一致で追加する。GoogleからSupabaseへのコールバックは既存の開発プロジェクトの `https://cggekavwntpgztxxonhs.supabase.co/auth/v1/callback` のまま。既存のループバック設定は並行検証用に残す。[Supabase Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
 
 ホスト型へのマイグレーション適用とRPC有効化は、開発専用Project Ref、既存データ、バックアップ、許可UUID、Data APIの公開範囲を揃えてから実施する。新しいHTTPSオリジン上のブラウザーは既存本番のIndexedDBを直接読み取れない。iPhoneのSafariとホーム画面アプリの保管領域についても、後日それぞれの元オリジンでエクスポートを照合する。
+
+### 追加SQLの適用範囲と復旧
+
+対象は開発Ref `cggekavwntpgztxxonhs`。ドライランで次の2本だけが保留中であることを確認する。それぞれ独立したトランザクションで実行される。承認を受けるまで適用しない。
+
+| SQL | 追加されるもの | 既存データへの影響 |
+| --- | --- | --- |
+| `20261205000100_cloud_sync.sql` | 許可メンバー、同期ヘッド、機能別カーソル、Rush、設定の5テーブル。本人向け強制RLS、同期RPC、5本の変更追跡トリガー。 | 既存の予定・タスク・履歴にINSERT/UPDATE用トリガーを追加。書き込み後に同期カーソルを同一トランザクションで更新する。適用時に行を更新しない。 |
+| `20261205000200_cloud_seed.sql` | 許可メンバーに既定falseの `can_seed` を追加。空アカウントだけを対象にする一括取り込みRPCと、既存ID・日時を挿入するための列権限。 | 適用だけではデータ取り込みや許可メンバー追加は発生しない。権限は認証済みロールに対する列単位で、既存RLSは維持する。 |
+
+- テーブルの所有者は `auth.uid()`。匿名ユーザー・他の所有者の行を拒否する。同期RPCはさらに `sync_members` を要求し、取り込みには `can_seed` が必要。既存の非公開スキーマ `nectellar_private` をData APIに公開しない。
+- 適用直前に対象Refとマイグレーション履歴、スキーマ、テーブル件数を確認する。データがあれば読み取り専用で論理バックアップを取り、別の専用DBに復元して件数・参照を照合する。管理対象のAuthはこのDDLの変更範囲外。[Supabaseのバックアップ手順](https://supabase.com/docs/guides/platform/backups)
+- 失敗したSQL内のDDLはそのトランザクションで戻る。1本目だけ成功した場合はAPIを閉じたまま、履歴とカタログを確認する。適用後に戻す場合は先に同期を止め、公開中であれば同期専用スキーマをData APIから外す。新しい行・レシートがある場合は保全し、機能を止めたまま権限を戻す。新規領域が空だと検証した場合に限り、承認済みの逆変更でseed RPC・追加の列権限、同期RPCと既存表のトリガー、追加テーブルの順に戻す。開発DBの履歴は前進型のマイグレーションで追跡する。
+
+### ホスト型の同期専用RPC
+
+既存の `nectellar_api` にはメンバー判定がない旧RPCもある。ホスト型では新しい `nectellar_sync_api` だけを同期用に公開し、旧RPC・seed・データテーブルを公開範囲に含めない。[同期専用RPCのレビュー用SQL](./hosted-sync-api.review.sql) は追加2本の承認とは別の適用案。適用・Data API設定・同期許可はホストの状態と権限を再確認し、承認範囲を確定してから実施する。[Supabase Data APIの公開スキーマと権限](https://supabase.com/docs/guides/api/securing-your-api)
+
+同期の動作確認には、テストデータ専用のHTTPSオリジンを使う。PCとiPhoneの接続、DNS名、既存Serve/Funnel設定、アクセスできる端末範囲を確認してから、Serveの転送先を検証用Nuxtのループバックポートに限定する。HTTPSで認証を先に確認し、その後にだけ `NUXT_SYNC_HOSTED_DEVELOPMENT_ENABLED=true` と既存の同期用フラグ2つを立てる。Nitroは未許可のGoogle Subject、別所有者、HTTPのホスト型同期、開発モード以外を拒否する。
+
+Safariとホーム画面アプリの比較には識別できる別々の合成レコードを使う。PCを含む各環境の `/dev-backup` で端末名と保存領域を付けて暗号化ファイルを作り、iPhoneのバックアップを比較基準にして件数・ID・ハッシュ・競合を確認する。別ストレージかどうかは実測する。バックアップ試験は同期モードをオフにしたテスト専用オリジンで行い、現行本番にはアクセスしない。
 
 ## DBスキーマ
 

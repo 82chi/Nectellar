@@ -101,14 +101,15 @@ export function parseMutation(resource: CloudResource, input: unknown) {
 }
 
 type LocalSupabase = NonNullable<ReturnType<typeof localSupabase>>
+type ApiProfile = 'nectellar_api' | 'nectellar_sync_api'
 
-async function callSupabase(connection: LocalSupabase, token: string, path: string, body?: object) {
+async function callSupabase(connection: LocalSupabase, token: string, path: string, body?: object, profile: ApiProfile = 'nectellar_api') {
   try {
     return await fetch(connection.url + path, {
       method: body ? 'POST' : 'GET',
       headers: {
         apikey: connection.key, Authorization: 'Bearer ' + token,
-        ...(body ? { 'Content-Type': 'application/json', 'Content-Profile': 'nectellar_api' } : {}),
+        ...(body ? { 'Content-Type': 'application/json', 'Content-Profile': profile } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
       redirect: 'error',
@@ -155,8 +156,8 @@ const databaseErrors: Record<string, [number, string]> = {
   '23514': [422, 'Invalid cloud mutation'],
 }
 
-export async function cloudRPC(connection: LocalSupabase, token: string, rpc: 'cloud_read' | 'cloud_mutate' | 'sync_read' | 'sync_write', body: object) {
-  const response = await callSupabase(connection, token, '/rest/v1/rpc/' + rpc, body)
+export async function cloudRPC(connection: LocalSupabase, token: string, rpc: 'cloud_read' | 'cloud_mutate' | 'sync_read' | 'sync_write', body: object, profile?: ApiProfile) {
+  const response = await callSupabase(connection, token, '/rest/v1/rpc/' + rpc, body, profile)
   const result = await responseJSON(response)
   if (response.ok) return result
   const [statusCode, statusMessage] = (object(result) && typeof result.code === 'string'

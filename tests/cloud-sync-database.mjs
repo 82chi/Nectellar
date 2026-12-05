@@ -125,6 +125,24 @@ test('full sync on a disposable PostgreSQL database', async () => {
     assert.equal((await read(b)).data.rush[0].id, second.id)
     await assert.rejects(seed(b, exportId, backup, { theme: 'light' }), code('PT409'))
     await assert.rejects(seed(b, randomUUID(), backup, preferences), code('PT409'))
+
+    await db.exec(await readFile(new URL('../docs/hosted-sync-api.review.sql', import.meta.url), 'utf8'))
+    const exposed = await db.query(`select proname, prosecdef from pg_proc
+      where pronamespace='nectellar_sync_api'::regnamespace order by proname`)
+    assert.deepEqual(exposed.rows, [
+      { proname: 'sync_read', prosecdef: false }, { proname: 'sync_write', prosecdef: false },
+    ])
+    const hostedRead = (owner, options) => call(owner, 'select nectellar_sync_api.sync_read() as value', [], options)
+    const hostedWrite = (owner, operation, payload) => call(owner,
+      'select nectellar_sync_api.sync_write($1,$2,$3) as value', [operation, randomUUID(), JSON.stringify(payload)])
+    await assert.rejects(hostedRead(null, { anon: true }), code('42501'))
+    await assert.rejects(hostedRead(outsider), code('PT403'))
+    await assert.rejects(hostedWrite(outsider, 'preference.theme', { revision: '0', value: 'light' }), code('PT403'))
+    await assert.rejects(hostedWrite(b, 'orbit.delete', { ...schedule, revision: '1' }), code('PT404'))
+    const allowedSnapshot = await hostedRead(a)
+    await hostedWrite(a, 'preference.theme', { revision: allowedSnapshot.revisions.theme, value: 'light' })
+    assert.equal((await hostedRead(a)).data.theme, 'light')
+    assert.equal((await hostedRead(b)).data.theme, 'dark')
   } finally {
     await db.close()
   }

@@ -54,10 +54,14 @@ export function parseSyncMutation(input: unknown) {
 }
 
 export async function handleDevelopmentSync(event: H3Event, config: Config) {
-  // Keep the already-linked hosted project out of the new write path until reviewed.
-  if (config.hosted || String(useRuntimeConfig(event).syncDevelopmentEnabled) !== 'true') {
+  const { syncDevelopmentEnabled, syncHostedDevelopmentEnabled } = useRuntimeConfig(event)
+  if (String(syncDevelopmentEnabled) !== 'true' || (config.hosted && (
+    String(syncHostedDevelopmentEnabled) !== 'true' || !config.origin.startsWith('https://')
+  ))) {
     throw createError({ statusCode: 404, statusMessage: 'Not found' })
   }
+  // The hosted project must expose only the two member-scoped sync RPCs.
+  const profile = config.hosted ? 'nectellar_sync_api' : 'nectellar_api'
   const method = getMethod(event)
   if (method !== 'GET' && method !== 'POST') throw createError({ statusCode: 405, statusMessage: 'Method not allowed' })
   if (method === 'POST') requireDevelopmentOrigin(event, config)
@@ -70,7 +74,7 @@ export async function handleDevelopmentSync(event: H3Event, config: Config) {
   if (method === 'GET') {
     const { after } = getQuery(event)
     if (after !== undefined && !cursor(after)) return invalid()
-    return cloudRPC(config.connection, session.token, 'sync_read', { p_after: after ?? null })
+    return cloudRPC(config.connection, session.token, 'sync_read', { p_after: after ?? null }, profile)
   }
   if (getHeader(event, 'content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     throw createError({ statusCode: 415, statusMessage: 'JSON required' })
@@ -82,5 +86,5 @@ export async function handleDevelopmentSync(event: H3Event, config: Config) {
   if (!/^\d+$/.test(bytes) || Number(bytes) > 1024 * 1024) {
     throw createError({ statusCode: 413, statusMessage: 'Sync request too large' })
   }
-  return cloudRPC(config.connection, session.token, 'sync_write', parseSyncMutation(await readBody(event)))
+  return cloudRPC(config.connection, session.token, 'sync_write', parseSyncMutation(await readBody(event)), profile)
 }

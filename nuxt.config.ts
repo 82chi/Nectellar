@@ -13,6 +13,7 @@ export default defineNuxtConfig({
     cloudDevelopment: { enabled: false, url: '', publishableKey: '' },
     googleDevelopment: { enabled: false, allowedSubject: '', accessCookieSeconds: 3600, httpsOrigin: '' },
     syncDevelopmentEnabled: false,
+    syncHostedDevelopmentEnabled: false,
     public: { syncWorkspace: false },
   },
   devtools: { enabled: false },

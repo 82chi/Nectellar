@@ -14,6 +14,7 @@ const event = { id: 'event', title: 'Synthetic', startDate: '2026-12-31', endDat
 
 test('device backups preserve contents, distinguish missing DB, authenticate ciphertext, and detect conflicting IDs', async () => {
   const phone = new IDBFactory()
+  const safari = new IDBFactory()
   const pc = new IDBFactory()
   const storage = { getItem: () => '{"language":"ja","theme":"dark"}' }
   const source = { label: 'iPhone', origin, container: 'standalone' as const }
@@ -41,6 +42,18 @@ test('device backups preserve contents, distinguish missing DB, authenticate cip
   assert.deepEqual(comparison.records[0]?.conflicts, ['event'])
   assert.deepEqual(comparison.preferenceDifferences, ['language', 'theme'])
   assert.deepEqual((await compareDeviceBackups(backup, backup)).records[0]?.matches, ['event'])
+
+  const safariDB = createNectellarDatabase(safari)
+  const safariEvent = { ...event, id: 'safari-event' }
+  await safariDB.write([{ kind: 'put', store: 'orbitEvents', record: safariEvent }])
+  const safariBackup = await captureDeviceBackup({ label: 'iPhone Safari', origin, container: 'safari' }, safari, storage)
+  const restoredSafari = await decryptDeviceBackup(await encryptDeviceBackup(safariBackup, passphrase), passphrase)
+  assert.equal(restoredSafari.source.container, 'safari')
+  assert.equal(backup.source.container, 'standalone')
+  assert.equal(pcBackup.source.container, 'desktop')
+  assert.deepEqual((await compareDeviceBackups(backup, restoredSafari)).records[0]?.possibleDuplicates,
+    [{ primary: 'event', secondary: 'safari-event' }])
+  assert.deepEqual(await safariDB.readAll('orbitEvents'), [safariEvent])
 })
 
 test('devices retry lost responses without duplicating writes and retain conflicts and account-scoped drafts', async () => {
