@@ -115,3 +115,30 @@ test('devices retry lost responses without duplicating writes and retain conflic
   assert.equal((await pc.synchronize()).snapshot?.data.language, 'en')
   assert.ok((await phoneFactory.databases()).every(db => db.name?.startsWith('nectellar-cloud-')))
 })
+
+test('disconnect prevents an in-flight sync from sending the signed-out owner queue', async () => {
+  const factory = new IDBFactory()
+  const inflight = Promise.withResolvers<Response>()
+  const requested = Promise.withResolvers<void>()
+  const snapshot = { owner, cursor: '0', revisions: {}, data: {} }
+  let writes = 0
+  const fetcher: typeof fetch = async (_url, init) => {
+    if (init?.method === 'POST') writes++
+    requested.resolve()
+    return inflight.promise
+  }
+  const client = createSyncClient(owner, factory, fetcher)
+  await client.enqueue('preference.theme', { revision: '0', value: 'dark' })
+  const sync = client.synchronize()
+  const rejected = assert.rejects(sync, error => error instanceof SyncRequestError && error.status === 401)
+  await requested.promise
+  client.disconnect()
+  inflight.resolve(Response.json(snapshot))
+  await rejected
+  await assert.rejects(client.enqueue('preference.theme', { revision: '0', value: 'light' }))
+  assert.equal(writes, 0)
+  const previousOwner = await createSyncClient(owner, factory, fetcher).read()
+  assert.equal(previousOwner.snapshot, undefined)
+  assert.equal(previousOwner.pending[0]?.payload.value, 'dark')
+  assert.deepEqual(await createSyncClient(other, factory, fetcher).read(), { pending: [] })
+})

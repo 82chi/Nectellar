@@ -6,19 +6,20 @@ import { chromium, devices, webkit } from 'playwright-core'
 
 const base = process.env.MOBILE_TEST_URL ?? 'http://127.0.0.1:4324'
 const owner = '00000000-0000-4000-8000-000000000001'
+const secondOwner = '00000000-0000-4000-8000-000000000002'
 const db = new PGlite()
 
-async function rpc(sql, parameters) {
+async function rpc(sql, parameters, account = owner) {
   return db.transaction(async tx => {
     await tx.exec('set local role authenticated')
-    await tx.query("select set_config('request.jwt.claims',$1,true)", [JSON.stringify({ sub: owner, is_anonymous: false })])
+    await tx.query("select set_config('request.jwt.claims',$1,true)", [JSON.stringify({ sub: account, is_anonymous: false })])
     return (await tx.query(sql, parameters)).rows[0].value
   })
 }
 
-const write = ({ operation, requestId, payload }) =>
-  rpc('select nectellar_api.sync_write($1,$2,$3) as value', [operation, requestId, JSON.stringify(payload)])
-const read = (after = null) => rpc('select nectellar_api.sync_read($1) as value', [after])
+const write = ({ operation, requestId, payload }, account) =>
+  rpc('select nectellar_api.sync_write($1,$2,$3) as value', [operation, requestId, JSON.stringify(payload)], account)
+const read = (after = null, account) => rpc('select nectellar_api.sync_read($1) as value', [after], account)
 
 async function setup() {
   await db.exec(String.raw`
@@ -32,12 +33,12 @@ async function setup() {
       'select (auth.jwt()->>''sub'')::uuid';
     grant usage on schema auth to authenticated;
   `)
-  await db.query('insert into auth.users values ($1)', [owner])
+  await db.query('insert into auth.users values ($1), ($2)', [owner, secondOwner])
   const root = new URL('../supabase/migrations/', import.meta.url)
   for (const file of (await readdir(root)).filter(name => name.endsWith('.sql')).sort()) {
     await db.exec(await readFile(new URL(file, root), 'utf8'))
   }
-  await db.query('insert into nectellar_private.sync_members values ($1)', [owner])
+  await db.query('insert into nectellar_private.sync_members values ($1), ($2)', [owner, secondOwner])
   await write({ operation: 'rush.replace', requestId: randomUUID(), payload: { revision: '0', value: [
     { id: 'a', name: 'Synthetic A', url: 'https://example.test/a', kind: 'link' },
     { id: 'b', name: 'Synthetic B', url: 'https://example.test/b', kind: 'webApp' },
@@ -56,19 +57,26 @@ async function device(browser, options) {
     return route.fulfill({ response, body: html.replace('syncWorkspace:false', 'syncWorkspace:true') })
   })
   let offline = false
-  let authorized = true
-  await context.route('**/api/dev/auth/session', route => route.fulfill({ json: { user: authorized ? { id: owner } : null } }))
+  let account = owner
+  await context.route('**/api/dev/auth/session', route => route.fulfill({ json: { user: account ? { id: account } : null } }))
+  await context.route('**/api/dev/auth/logout', route => {
+    assert.equal(route.request().method(), 'POST')
+    assert.equal(route.request().headers().accept, 'application/json')
+    account = null
+    return route.fulfill({ status: 204 })
+  })
   await context.route('**/api/dev/auth/sync?*', handleSync)
   await context.route('**/api/dev/auth/sync', handleSync)
 
   async function handleSync(route) {
     if (offline) return route.abort('internetdisconnected')
-    if (!authorized) return route.fulfill({ status: 401, json: {} })
-    assert.equal(route.request().headers()['x-nectellar-sync-owner'], owner)
+    if (!account) return route.fulfill({ status: 401, json: {} })
+    if (route.request().headers()['x-nectellar-sync-owner'] !== account) return route.fulfill({ status: 403, json: {} })
+    const requestOwner = account
     try {
       const json = route.request().method() === 'POST'
-        ? await write(route.request().postDataJSON())
-        : await read(new URL(route.request().url()).searchParams.get('after'))
+        ? await write(route.request().postDataJSON(), requestOwner)
+        : await read(new URL(route.request().url()).searchParams.get('after'), requestOwner)
       return route.fulfill({ json })
     } catch (error) {
       if (error.code === 'PT409') return route.fulfill({ status: 409, json: {} })
@@ -79,7 +87,7 @@ async function device(browser, options) {
   return {
     context, page,
     online: value => { offline = !value },
-    signOut: () => { authorized = false },
+    signIn: value => { account = value },
   }
 }
 
@@ -142,10 +150,39 @@ try {
     assert.equal(source.preferences, null)
     assert.ok(!source.databases.includes('nectellar'))
   }
-  phone.signOut()
+  await go(phone.page, '/')
+  const secondTab = await phone.context.newPage()
+  await go(secondTab, '/tasks')
+  await secondTab.getByText('Offline two-device task', { exact: true }).waitFor()
+
+  phone.online(false)
+  await secondTab.locator('.shredder-quick-add input').fill('Owner A private queued task')
+  await secondTab.locator('.shredder-quick-add [type="submit"]').click()
+  await secondTab.getByText('1 pending', { exact: true }).waitFor()
+  await phone.page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await phone.page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await phone.page.getByRole('link', { name: /^(Sign in with Google|Googleでログイン)$/ }).waitFor()
+  await secondTab.getByText('Offline two-device task', { exact: true }).waitFor({ state: 'hidden' })
+  await secondTab.getByText('1 pending', { exact: true }).waitFor({ state: 'hidden' })
+  phone.online(true)
+  const signOutStatus = await secondTab.evaluate(async account => {
+    const response = await fetch('/api/dev/auth/sync', { headers: { 'X-Nectellar-Sync-Owner': account } })
+    return response.status
+  }, owner)
+  assert.equal(signOutStatus, 401)
+  await secondTab.close()
+
+  phone.signIn(secondOwner)
+  await go(phone.page, '/tasks')
+  await phone.page.getByText(/^(開発用同期：最新|Development sync: up to date)$/).waitFor()
+  assert.equal(await phone.page.getByText('Offline two-device task', { exact: true }).count(), 0)
+  assert.equal(await phone.page.getByText(/Owner A private queued task/).count(), 0)
+  assert.deepEqual((await read(null, secondOwner)).data.shredder.tasks, [])
+  assert.equal((await read()).data.shredder.tasks.length, 1)
+  phone.signIn(owner)
   await refresh(phone.page)
-  await phone.page.getByText(/^(Sync session unavailable|同期用セッションを確認できません)$/).waitFor()
-  await phone.page.getByText('Offline two-device task', { exact: true }).waitFor({ state: 'hidden' })
+  await phone.page.getByText('Owner A private queued task', { exact: true }).waitFor()
+  assert.equal((await read()).data.shredder.tasks.length, 2)
 
   const backupContext = await chrome.newContext()
   try {
@@ -170,7 +207,7 @@ try {
   } finally {
     await backupContext.close()
   }
-  console.log('Chrome ↔ iPhone WebKit: Rush order, language, ORBiT memo, offline Shredder retry, session loss, local-data isolation and encrypted backup passed')
+  console.log('Chrome ↔ iPhone WebKit: Rush order, language, ORBiT memo, offline Shredder retry, session loss, local-data isolation, Settings logout, account switch, queue isolation and encrypted backup passed')
 } finally {
   await Promise.all([chrome?.close(), safari?.close()])
   await db.close()

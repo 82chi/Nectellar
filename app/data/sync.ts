@@ -88,16 +88,24 @@ async function syncRequest<T>(owner: string, fetcher: typeof fetch, path: string
 export function createSyncClient(owner: string, factory: IDBFactory, fetcher: typeof fetch = fetch) {
   const state = createSyncStore(owner, factory)
   let running: Promise<SyncState> | undefined
+  let disconnected = false
+
+  async function request<T>(path: string, mutation?: SyncMutation) {
+    if (disconnected) throw new SyncRequestError(401)
+    const result = await syncRequest<T>(owner, fetcher, path, mutation)
+    if (disconnected) throw new SyncRequestError(401)
+    return result
+  }
 
   async function pull() {
     const current = (await state()).snapshot
     let snapshot: SyncSnapshot
     let reset = false
     try {
-      snapshot = await syncRequest<SyncSnapshot>(owner, fetcher, current ? '?after=' + current.cursor : '')
+      snapshot = await request<SyncSnapshot>(current ? '?after=' + current.cursor : '')
     } catch (error) {
       if (!current || !(error instanceof SyncRequestError) || error.status !== 409) throw error
-      snapshot = await syncRequest<SyncSnapshot>(owner, fetcher, '')
+      snapshot = await request<SyncSnapshot>('')
       reset = true
     }
     if (snapshot.owner !== owner || !/^\d+$/.test(snapshot.cursor)) throw new Error('Unexpected sync owner or cursor')
@@ -119,7 +127,7 @@ export function createSyncClient(owner: string, factory: IDBFactory, fetcher: ty
       if (!head || head.blocked) break
       const { operation, requestId, payload } = head
       try {
-        await syncRequest(owner, fetcher, '', { operation, requestId, payload })
+        await request('', { operation, requestId, payload })
       } catch (error) {
         if (!(error instanceof SyncRequestError) || ![409, 422].includes(error.status)) throw error
         await state(local => {
@@ -134,12 +142,17 @@ export function createSyncClient(owner: string, factory: IDBFactory, fetcher: ty
   }
 
   return {
+    disconnect: () => { disconnected = true },
     read: () => state(),
     enqueue: (operation: string, payload: Record<string, unknown>) =>
-      state(local => { local.pending.push({ requestId: crypto.randomUUID(), operation, payload }) }),
+      state(local => {
+        if (disconnected) throw new SyncRequestError(401)
+        local.pending.push({ requestId: crypto.randomUUID(), operation, payload })
+      }),
     synchronize: () => running ??= flush().finally(() => { running = undefined }),
     // The caller must present the retained edit and the server snapshot before resolving it.
     resolve: (requestId: string, payload?: Record<string, unknown>) => state(local => {
+      if (disconnected) throw new SyncRequestError(401)
       const index = local.pending.findIndex(entry => entry.requestId === requestId && entry.blocked)
       if (index < 0) throw new Error('No sync conflict for this request')
       const { operation } = local.pending[index]!

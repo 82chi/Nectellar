@@ -7,6 +7,7 @@ definePageMeta({ authPreview: true })
 const { preferences } = usePreferences()
 const copy = computed(() => authPreviewMessages[preferences.value.language])
 const route = useRoute()
+const { suspend } = useDevelopmentAccount()
 const loginState = ref<'checking' | 'signed-in' | 'signed-out' | 'unavailable'>(
   import.meta.dev ? 'checking' : 'unavailable',
 )
@@ -81,7 +82,7 @@ useHead(() => ({ title: copy.value.login + ' · Nectellar' }))
             {{ copy.openApp }}
             <ArrowRight :size="20" aria-hidden="true" />
           </NuxtLink>
-          <form method="post" action="/api/dev/auth/logout">
+          <form method="post" action="/api/dev/auth/logout" @submit="suspend">
             <button class="auth-google auth-logout" type="submit">{{ copy.logout }}</button>
           </form>
         </template>

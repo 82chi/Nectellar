@@ -35,7 +35,9 @@ async function keepServer(edit: PendingMutation) {
   failed.value = false
   try {
     await workspace.readState()
-    state.value = await workspace.resolve(edit.requestId)
+    const local = await workspace.resolve(edit.requestId)
+    if (getSyncWorkspace() !== workspace) return
+    state.value = local
     retry.value++
   } catch {
     failed.value = true

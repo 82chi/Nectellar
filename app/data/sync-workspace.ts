@@ -17,15 +17,26 @@ function eventInput(event: OrbitEvent): RecordData {
 
 export function makeSyncWorkspace(client: WorkspaceClient, changed: () => void) {
   let accessible = true
+  let disconnected = false
+
+  function disconnect() {
+    disconnected = true
+    accessible = false
+    client.disconnect()
+  }
 
   async function readState() {
     if (!accessible) throw new SyncRequestError(401)
-    return client.read()
+    const state = await client.read()
+    if (!accessible) throw new SyncRequestError(401)
+    return state
   }
 
   async function synchronize() {
+    if (disconnected) throw new SyncRequestError(401)
     try {
       const state = await client.synchronize()
+      if (disconnected) throw new SyncRequestError(401)
       accessible = true
       changed()
       return state
@@ -115,7 +126,7 @@ export function makeSyncWorkspace(client: WorkspaceClient, changed: () => void) 
     }
   }
 
-  return { database, synchronize, readState, savePreferences, resolve: client.resolve }
+  return { database, disconnect, synchronize, readState, savePreferences, resolve: client.resolve }
 }
 
 let workspace: ReturnType<typeof makeSyncWorkspace> | undefined

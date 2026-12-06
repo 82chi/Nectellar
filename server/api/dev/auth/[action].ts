@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, getMethod, getQuery, getRouterParam, isError, sendRedirect, setHeader, setResponseStatus } from 'h3'
+import { createError, defineEventHandler, getHeader, getMethod, getQuery, getRouterParam, isError, sendNoContent, sendRedirect, setHeader, setResponseStatus } from 'h3'
 import {
   completeDevelopmentGoogle, developmentGoogleConfig, developmentGoogleSession, endDevelopmentGoogle,
   requireDevelopmentOrigin, startDevelopmentGoogle,
@@ -34,6 +34,7 @@ export default defineEventHandler(async event => {
     if (action === 'logout' && method === 'POST') {
       requireDevelopmentOrigin(event, config)
       await endDevelopmentGoogle(event, config)
+      if (getHeader(event, 'accept') === 'application/json') return sendNoContent(event)
       return sendRedirect(event, '/auth/login', 303)
     }
     throw createError({ statusCode: 404, statusMessage: 'Not found' })

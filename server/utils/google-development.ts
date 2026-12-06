@@ -1,4 +1,4 @@
-import { createError, deleteCookie, getCookie, getHeader, getRequestURL, setCookie } from 'h3'
+import { createError, deleteCookie, getCookie, getHeader, getRequestURL, isError, setCookie } from 'h3'
 import type { H3Event } from 'h3'
 import { isLocalAddress, localSupabase, verifiedCloudUser } from './cloud-development'
 
@@ -145,8 +145,14 @@ export async function developmentGoogleSession(event: H3Event, config: GoogleCon
   if (!config.subject) return null
   const cookies = sessionCookies(config)
   const token = getCookie(event, cookies.access)
-  if (token) return { user: await requireGoogleIdentity(config, token), token }
   const refresh = getCookie(event, cookies.refresh)
+  if (token) {
+    try {
+      return { user: await requireGoogleIdentity(config, token), token }
+    } catch (error) {
+      if (!refresh || !isError(error) || error.statusCode !== 401) throw error
+    }
+  }
   if (!refresh) return null
   const session = await tokenRequest(config.connection, 'refresh_token', { refresh_token: refresh })
   const user = await requireGoogleIdentity(config, session.access)
