@@ -162,3 +162,43 @@ test('disconnect prevents an in-flight sync from sending the signed-out owner qu
   assert.equal(previousOwner.pending[0]?.payload.value, 'dark')
   assert.deepEqual(await createSyncClient(other, factory, fetcher).read(), { pending: [] })
 })
+
+test('replays the original receipt and keeps a dependent offline edit if another device advanced the revision', async () => {
+  const factory = new IDBFactory()
+  const id = crypto.randomUUID()
+  const received: { requestId: string; payload: { id: string; revision: string; event: { memo: string } } }[] = []
+  const firstWrite = Promise.withResolvers<void>()
+  const reply = Promise.withResolvers<void>()
+  let revision = '1'
+  const fetcher: typeof fetch = async (_url, init) => {
+    if (init?.method !== 'POST') return Response.json({ owner, cursor: revision, revisions: {}, data: {} })
+    const mutation = JSON.parse(String(init.body)) as (typeof received)[number]
+    received.push(mutation)
+    if (received.length === 1) {
+      revision = '2'
+      firstWrite.resolve()
+      await reply.promise
+      throw new TypeError('Response lost')
+    }
+    if (received.length === 2) return Response.json({ id, revision: '2' })
+    return new Response(null, { status: 409 })
+  }
+  const phone = createSyncClient(owner, factory, fetcher)
+  await phone.enqueue('orbit.update', { id, revision, event: { memo: 'first' } }, 'first')
+  const sending = phone.synchronize()
+  await firstWrite.promise
+  await phone.enqueue('orbit.update', { id, revision: '1', event: { memo: 'second' } }, 'second')
+  const saved = await phone.enqueue('orbit.update', { id, revision: '1', event: { memo: 'latest' } }, 'latest')
+  assert.equal(saved.pending.length, 2)
+  assert.equal(saved.pending[1]?.after, received[0]?.requestId)
+  reply.resolve()
+  await assert.rejects(sending, /Response lost/)
+  revision = '3'
+  const resumed = createSyncClient(owner, factory, fetcher)
+  const conflict = await resumed.synchronize()
+  assert.deepEqual(received[1], received[0], 'A possibly accepted request must be replayed unchanged')
+  assert.equal(received[2]?.payload.revision, '2', 'Only advance to this device’s acknowledged revision')
+  assert.equal(conflict.pending.length, 1)
+  assert.equal(conflict.pending[0]?.blocked, 409)
+  assert.equal((conflict.pending[0]?.payload.event as { memo: string }).memo, 'latest')
+})

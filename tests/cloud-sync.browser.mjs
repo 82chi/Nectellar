@@ -47,7 +47,9 @@ async function setup() {
 
 async function device(browser, options) {
   const context = await browser.newContext(options)
+  let disconnected = false
   await context.route('**/*', async route => {
+    if (disconnected) return route.abort('internetdisconnected')
     const url = new URL(route.request().url())
     if (url.origin !== new URL(base).origin) return route.abort()
     if (route.request().resourceType() !== 'document') return route.fallback()
@@ -62,6 +64,7 @@ async function device(browser, options) {
   let account = owner
   const session = route => route.fulfill({ json: { user: account ? { id: account } : null } })
   await context.route('**/api/dev/auth/session', async route => {
+    if (disconnected) return route.abort('internetdisconnected')
     if (blackhole) {
       await blackhole
       return route.abort('internetdisconnected')
@@ -78,6 +81,7 @@ async function device(browser, options) {
   await context.route('**/api/dev/auth/sync', handleSync)
 
   async function handleSync(route) {
+    if (disconnected) return route.abort('internetdisconnected')
     if (blackhole) {
       await blackhole
       return route.abort('internetdisconnected')
@@ -100,6 +104,10 @@ async function device(browser, options) {
   return {
     context, page,
     online: value => { offline = !value },
+    async disconnect(value) {
+      disconnected = value
+      await context.setOffline(value)
+    },
     stallNetwork() { blackhole = new Promise(resolve => { resumeNetwork = resolve }) },
     restoreNetwork() { blackhole = undefined; resumeNetwork?.() },
     signIn: value => { account = value },
@@ -144,26 +152,36 @@ try {
   await go(phone.page, '/orbit')
   await phone.page.getByText('Two-device calendar', { exact: true }).first().waitFor()
 
-  const phoneDialog = phone.page.locator('[aria-labelledby="orbit-dialog-heading"]')
-  await phone.page.getByText('Two-device calendar', { exact: true }).first().click()
-  await phoneDialog.locator('summary').click()
-  await phoneDialog.getByRole('button', { name: 'Edit', exact: true }).click()
-  phone.stallNetwork()
+  async function orbitEditor(page) {
+    const editor = page.locator('[aria-labelledby="orbit-dialog-heading"]')
+    await page.getByText('Two-device calendar', { exact: true }).first().click()
+    await editor.locator('summary').click()
+    await editor.getByRole('button', { name: 'Edit', exact: true }).click()
+    return editor
+  }
+  let phoneDialog = await orbitEditor(phone.page)
+  await phone.disconnect(true)
   await phoneDialog.locator('[type="submit"]').click()
-  await phoneDialog.waitFor({ state: 'hidden', timeout: 4000 })
+  await phoneDialog.waitFor({ state: 'hidden' })
   assert.equal(await phone.page.getByText('1 pending', { exact: true }).count(), 0)
-  await phone.page.getByText('Two-device calendar', { exact: true }).first().click()
-  await phoneDialog.locator('summary').click()
-  await phoneDialog.getByRole('button', { name: 'Edit', exact: true }).click()
-  await phoneDialog.locator('textarea').fill('Offline ORBiT memo')
-  await phoneDialog.locator('[type="submit"]').click()
-  await phoneDialog.waitFor({ state: 'hidden', timeout: 4000 })
-  await phone.page.getByText('1 pending', { exact: true }).waitFor()
+  for (const [before, after] of [
+    ['Synthetic ORBiT note', 'First offline ORBiT memo'],
+    ['First offline ORBiT memo', 'Latest offline ORBiT memo'],
+  ]) {
+    phoneDialog = await orbitEditor(phone.page)
+    assert.equal(await phoneDialog.locator('textarea').inputValue(), before)
+    await phoneDialog.locator('textarea').fill(after)
+    await phoneDialog.locator('[type="submit"]').click()
+    await phoneDialog.waitFor({ state: 'hidden' })
+    await phone.page.getByText('1 pending', { exact: true }).waitFor()
+  }
   assert.equal((await read()).data.orbit.events[0].memo, 'Synthetic ORBiT note')
-  phone.restoreNetwork()
-  await phone.page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await phone.disconnect(false)
   await phone.page.getByText('1 pending', { exact: true }).waitFor({ state: 'hidden' })
-  assert.equal((await read()).data.orbit.events[0].memo, 'Offline ORBiT memo')
+  assert.equal((await read()).data.orbit.events[0].memo, 'Latest offline ORBiT memo')
+  await refresh(pc.page)
+  const pcDialog = await orbitEditor(pc.page)
+  assert.equal(await pcDialog.locator('textarea').inputValue(), 'Latest offline ORBiT memo')
 
   await go(phone.page, '/tasks')
   phone.stallNetwork()
@@ -180,7 +198,32 @@ try {
   await go(pc.page, '/tasks')
   await pc.page.getByText('Offline two-device task', { exact: true }).waitFor()
   assert.equal((await read()).data.shredder.tasks.length, 1)
-  assert.equal((await read()).data.orbit.events[0].memo, 'Offline ORBiT memo')
+  const taskTitle = 'Offline two-device task'
+  const taskMemo = page => page.locator('[name="shredder-task-memo"]')
+  await phone.page.getByText(taskTitle, { exact: true }).click()
+  await taskMemo(phone.page).waitFor()
+  await phone.disconnect(true)
+  for (const [before, after] of [
+    ['', 'First offline Shredder memo'],
+    ['First offline Shredder memo', 'Latest offline Shredder memo'],
+  ]) {
+    assert.equal(await taskMemo(phone.page).inputValue(), before)
+    await taskMemo(phone.page).fill(after)
+    await phone.page.getByRole('button', { name: 'Save', exact: true }).click()
+    await phone.page.getByText('1 pending', { exact: true }).waitFor()
+    await phone.page.getByText(taskTitle, { exact: true }).click()
+    await taskMemo(phone.page).waitFor()
+  }
+  assert.equal(await taskMemo(phone.page).inputValue(), 'Latest offline Shredder memo')
+  assert.equal((await read()).data.shredder.tasks[0].memo ?? '', '')
+  await phone.disconnect(false)
+  await phone.page.getByText('1 pending', { exact: true }).waitFor({ state: 'hidden' })
+  assert.equal((await read()).data.shredder.tasks[0].memo, 'Latest offline Shredder memo')
+  await refresh(pc.page)
+  await pc.page.getByText(taskTitle, { exact: true }).click()
+  assert.equal(await taskMemo(pc.page).inputValue(), 'Latest offline Shredder memo')
+  await go(pc.page, '/tasks')
+  await go(phone.page, '/tasks')
   for (const { page } of [pc, phone]) {
     const source = await page.evaluate(async () => ({
       preferences: localStorage.getItem('nectellar.preferences.v1'),
@@ -246,7 +289,7 @@ try {
   } finally {
     await backupContext.close()
   }
-  console.log('Chrome ↔ iPhone WebKit: Rush order, language, ORBiT memo, offline Shredder retry, session loss, local-data isolation, Settings logout, account switch, queue isolation and encrypted backup passed')
+  console.log('Chrome ↔ iPhone WebKit: Rush order, language, ORBiT memo, complete network loss and repeated ORBiT/Shredder edits, session loss, local-data isolation, Settings logout, account switch, queue isolation and encrypted backup passed')
 } finally {
   await Promise.all([chrome?.close(), safari?.close()])
   await db.close()

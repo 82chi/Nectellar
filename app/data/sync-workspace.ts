@@ -3,7 +3,7 @@ import type { createNectellarDatabase, StoreRecords } from './database'
 import type { OrbitEvent, ShredderTask } from './models'
 import type { Preferences } from './preferences'
 import { createSyncClient, SyncRequestError } from './sync'
-import type { SyncData } from './sync'
+import type { SyncData, SyncState } from './sync'
 import { selectRushEntries } from '../utils/rush'
 
 type Database = Pick<ReturnType<typeof createNectellarDatabase>, 'readAll' | 'readTaskSnapshot' | 'mutateRecord' | 'mutateTask' | 'mutateRushEntries'>
@@ -13,6 +13,28 @@ type RecordData = Omit<OrbitEvent, 'id' | 'createdAt' | 'updatedAt'>
 function eventInput(event: OrbitEvent): RecordData {
   const { title, startDate, endDate, allDay, startTime, endTime, color, memo } = event
   return { title, startDate, endDate, allDay, startTime, endTime, color, memo }
+}
+
+function withPendingEdits(state: SyncState) {
+  const snapshot = state.snapshot
+  if (!snapshot) return undefined
+  const data = { ...snapshot.data }
+  for (const edit of state.pending) {
+    if (!edit.draftUpdatedAt || typeof edit.payload.revision !== 'string') continue
+    const { id, revision } = edit.payload
+    const updatedAt = edit.draftUpdatedAt
+    if (edit.operation === 'orbit.update' && data.orbit) {
+      const event = edit.payload.event as RecordData
+      data.orbit = { events: data.orbit.events.map(row => row.id === id
+        ? { ...row, ...event, revision, updatedAt } : row) }
+    }
+    if (edit.operation === 'task.update' && data.shredder) {
+      const { title, memo, due, starred } = edit.payload.task as ShredderTask
+      data.shredder = { ...data.shredder, tasks: data.shredder.tasks.map(row => row.id === id
+        ? { ...row, title, memo, due, starred, revision, updatedAt } : row) }
+    }
+  }
+  return { ...snapshot, data }
 }
 
 export function makeSyncWorkspace(client: WorkspaceClient, changed: () => void) {
@@ -51,13 +73,14 @@ export function makeSyncWorkspace(client: WorkspaceClient, changed: () => void) 
 
   async function snapshot() {
     const state = await readState()
-    if (!state.snapshot) throw new Error('Cloud snapshot required')
-    return state.snapshot
+    const view = withPendingEdits(state)
+    if (!view) throw new Error('Cloud snapshot required')
+    return view
   }
 
-  async function submit(operation: string, payload: Record<string, unknown>) {
+  async function submit(operation: string, payload: Record<string, unknown>, draftUpdatedAt?: string) {
     await readState()
-    await client.enqueue(operation, payload)
+    await client.enqueue(operation, payload, draftUpdatedAt)
     changed()
     // Saving completes with the IndexedDB transaction. The same queued request ID
     // is used when the workspace can reach the server again.
@@ -92,10 +115,11 @@ export function makeSyncWorkspace(client: WorkspaceClient, changed: () => void) 
       if (operation.kind === 'add') return submit('orbit.create', { event: eventInput(operation.record as OrbitEvent) })
       if (!current) throw new Error('Current cloud event required')
       if (operation.kind === 'delete') return submit('orbit.delete', { id, revision: current.revision })
-      const event = eventInput(operation.record as OrbitEvent)
+      const updated = operation.record as OrbitEvent
+      const event = eventInput(updated)
       // Re-saving the version already on screen must not queue a stale overwrite.
       if (JSON.stringify(event) === JSON.stringify(eventInput(current))) return
-      return submit('orbit.update', { id, revision: current.revision, event })
+      return submit('orbit.update', { id, revision: current.revision, event }, updated.updatedAt)
     },
     async mutateTask(id, mutate) {
       const data = (await snapshot()).data.shredder
@@ -107,7 +131,8 @@ export function makeSyncWorkspace(client: WorkspaceClient, changed: () => void) 
       const key = { id, revision: current.revision }
       if (deleteHistory) return submit('task.undo', key)
       if (task.deletedAt) return submit('task.delete', key)
-      return submit('task.update', { ...key, task: { title, memo, due, status, starred } })
+      return submit('task.update', { ...key, task: { title, memo, due, status, starred } },
+        status === current.status ? task.updatedAt : undefined)
     },
     async mutateRushEntries(mutate) {
       const { data, revisions } = await snapshot()

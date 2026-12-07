@@ -88,7 +88,17 @@ export default defineNuxtPlugin(async nuxt => {
   }
 
   const onVisible = () => { if (!document.hidden) void update() }
-  window.addEventListener('online', onVisible)
+  const onOnline = () => {
+    retryAt = 0
+    if (connect) {
+      void connect.then(() => {
+        if (status.value !== 'offline') return
+        retryAt = 0
+        onVisible()
+      })
+    } else onVisible()
+  }
+  window.addEventListener('online', onOnline)
   window.addEventListener('pageshow', onVisible)
   document.addEventListener('visibilitychange', onVisible)
   const timer = window.setInterval(() => {
@@ -102,7 +112,7 @@ export default defineNuxtPlugin(async nuxt => {
   }, { flush: 'sync' })
   nuxt.vueApp.onUnmount(() => {
     window.clearInterval(timer)
-    window.removeEventListener('online', onVisible)
+    window.removeEventListener('online', onOnline)
     window.removeEventListener('pageshow', onVisible)
     document.removeEventListener('visibilitychange', onVisible)
     stopRetry()

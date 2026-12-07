@@ -27,6 +27,9 @@ export interface SyncMutation {
 }
 export interface PendingMutation extends SyncMutation {
   blocked?: number
+  attempted?: boolean
+  after?: string
+  draftUpdatedAt?: string
 }
 export interface SyncState {
   snapshot?: SyncSnapshot
@@ -99,7 +102,7 @@ export function createSyncClient(owner: string, factory: IDBFactory, fetcher: ty
     return result
   }
 
-  async function pull(acknowledgedId?: string) {
+  async function pull(acknowledgement?: { requestId: string; id: unknown; revision: unknown }) {
     const current = (await state()).snapshot
     let snapshot: SyncSnapshot
     let reset = false
@@ -112,7 +115,18 @@ export function createSyncClient(owner: string, factory: IDBFactory, fetcher: ty
     }
     if (snapshot.owner !== owner || !/^\d+$/.test(snapshot.cursor)) throw new Error('Unexpected sync owner or cursor')
     return state(local => {
-      if (acknowledgedId) local.pending = local.pending.filter(entry => entry.requestId !== acknowledgedId)
+      if (acknowledgement) {
+        const { requestId, id, revision } = acknowledgement
+        for (const entry of local.pending) {
+          if (entry.after !== requestId) continue
+          if (entry.payload.id !== id || typeof revision !== 'string' || !/^[1-9]\d*$/.test(revision)) {
+            throw new Error('Missing acknowledged record revision')
+          }
+          entry.payload.revision = revision
+          delete entry.after
+        }
+        local.pending = local.pending.filter(entry => entry.requestId !== requestId)
+      }
       if (reset && local.snapshot?.cursor === current?.cursor) {
         local.snapshot = snapshot
         return
@@ -126,11 +140,15 @@ export function createSyncClient(owner: string, factory: IDBFactory, fetcher: ty
     // Read before writing so a lost session can't send its pending edits under a different account.
     await pull()
     while (true) {
-      const [head] = (await state()).pending
-      if (!head || head.blocked) break
+      const [head] = (await state(local => {
+        const first = local.pending[0]
+        if (first && !first.blocked && !first.after) first.attempted = true
+      })).pending
+      if (!head || head.blocked || head.after) break
       const { operation, requestId, payload } = head
+      let result: { id?: string; revision?: string }
       try {
-        await request('', { operation, requestId, payload })
+        result = await request('', { operation, requestId, payload })
       } catch (error) {
         if (!(error instanceof SyncRequestError) || ![409, 422].includes(error.status)) throw error
         await state(local => {
@@ -141,7 +159,7 @@ export function createSyncClient(owner: string, factory: IDBFactory, fetcher: ty
       }
       // Store the refreshed revision and acknowledge the queue item together.
       // If the pull fails, the next flush can replay the same receipt safely.
-      await pull(requestId)
+      await pull({ requestId, id: result?.id, revision: result?.revision })
     }
     return pull()
   }
@@ -149,10 +167,24 @@ export function createSyncClient(owner: string, factory: IDBFactory, fetcher: ty
   return {
     disconnect: () => { disconnected = true },
     read: () => state(),
-    enqueue: (operation: string, payload: Record<string, unknown>) =>
+    enqueue: (operation: string, payload: Record<string, unknown>, draftUpdatedAt?: string) =>
       state(local => {
         if (disconnected) throw new SyncRequestError(401)
-        local.pending.push({ requestId: crypto.randomUUID(), operation, payload })
+        const edit: PendingMutation = { requestId: crypto.randomUUID(), operation, payload, attempted: false, draftUpdatedAt }
+        if (draftUpdatedAt) {
+          const group = operation.split('.')[0] + '.'
+          const index = local.pending.findLastIndex(entry => entry.payload.id === payload.id && entry.operation.startsWith(group))
+          const previous = local.pending[index]
+          if (previous?.draftUpdatedAt && previous.operation === operation
+            && previous.payload.revision === payload.revision) {
+            if (!previous.blocked && previous.attempted === false) {
+              local.pending[index] = { ...edit, after: previous.after }
+              return
+            }
+            edit.after = previous.requestId
+          }
+        }
+        local.pending.push(edit)
       }),
     synchronize: () => running ??= flush().finally(() => { running = undefined }),
     // The caller must present the retained edit and the server snapshot before resolving it.
@@ -161,6 +193,11 @@ export function createSyncClient(owner: string, factory: IDBFactory, fetcher: ty
       const index = local.pending.findIndex(entry => entry.requestId === requestId && entry.blocked)
       if (index < 0) throw new Error('No sync conflict for this request')
       const { operation } = local.pending[index]!
+      for (const entry of local.pending) {
+        if (entry.after !== requestId) continue
+        delete entry.after
+        entry.blocked = 409
+      }
       local.pending.splice(index, 1, ...(payload ? [{ operation, payload, requestId: crypto.randomUUID() }] : []))
     }),
   }
