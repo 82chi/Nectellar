@@ -99,7 +99,7 @@ export function createSyncClient(owner: string, factory: IDBFactory, fetcher: ty
     return result
   }
 
-  async function pull() {
+  async function pull(acknowledgedId?: string) {
     const current = (await state()).snapshot
     let snapshot: SyncSnapshot
     let reset = false
@@ -112,6 +112,7 @@ export function createSyncClient(owner: string, factory: IDBFactory, fetcher: ty
     }
     if (snapshot.owner !== owner || !/^\d+$/.test(snapshot.cursor)) throw new Error('Unexpected sync owner or cursor')
     return state(local => {
+      if (acknowledgedId) local.pending = local.pending.filter(entry => entry.requestId !== acknowledgedId)
       if (reset && local.snapshot?.cursor === current?.cursor) {
         local.snapshot = snapshot
         return
@@ -138,7 +139,9 @@ export function createSyncClient(owner: string, factory: IDBFactory, fetcher: ty
         })
         break
       }
-      await state(local => { local.pending = local.pending.filter(entry => entry.requestId !== requestId) })
+      // Store the refreshed revision and acknowledge the queue item together.
+      // If the pull fails, the next flush can replay the same receipt safely.
+      await pull(requestId)
     }
     return pull()
   }

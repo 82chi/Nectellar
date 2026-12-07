@@ -67,6 +67,8 @@ test('devices retry lost responses without duplicating writes and retain conflic
   let revision = '0'
   let value: string | null = null
   let dropResponse = false
+  let dropPullAfterWrite = false
+  let acceptedWrite = false
   let offline = false
   const receipts = new Set<string>()
   const fetcher: typeof fetch = async (url, init) => {
@@ -81,8 +83,10 @@ test('devices retry lost responses without duplicating writes and retain conflic
         receipts.add(requestId)
       }
       if (dropResponse) throw new TypeError('Response lost')
+      acceptedWrite = true
       return Response.json({ revision })
     }
+    if (dropPullAfterWrite && acceptedWrite) throw new TypeError('Snapshot response lost')
     const after = new URL(String(url), origin).searchParams.get('after')
     return Response.json({ owner: serverOwner, cursor: revision, revisions: { language: revision },
       data: after === revision ? {} : { language: value } })
@@ -102,7 +106,19 @@ test('devices retry lost responses without duplicating writes and retain conflic
   assert.equal((await pc.synchronize()).snapshot?.data.language, 'en')
   await pc.enqueue('preference.language', { revision: '1', value: 'ja' })
   await resumed.enqueue('preference.language', { revision: '1', value: 'en' })
-  assert.equal((await pc.synchronize()).snapshot?.data.language, 'ja')
+  acceptedWrite = false
+  dropPullAfterWrite = true
+  await assert.rejects(pc.synchronize())
+  const unconfirmed = await pc.read()
+  assert.equal(unconfirmed.pending.length, 1)
+  assert.equal(unconfirmed.snapshot?.cursor, '1')
+  assert.equal(receipts.size, 2)
+  dropPullAfterWrite = false
+  const confirmed = await pc.synchronize()
+  assert.equal(confirmed.pending.length, 0)
+  assert.equal(confirmed.snapshot?.cursor, '2')
+  assert.equal(confirmed.snapshot?.data.language, 'ja')
+  assert.equal(receipts.size, 2)
   const conflicting = (await resumed.synchronize()).pending[0]!
   assert.equal(conflicting.blocked, 409)
   assert.equal(conflicting.payload.value, 'en')

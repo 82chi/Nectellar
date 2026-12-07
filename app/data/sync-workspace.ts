@@ -92,7 +92,10 @@ export function makeSyncWorkspace(client: WorkspaceClient, changed: () => void) 
       if (operation.kind === 'add') return submit('orbit.create', { event: eventInput(operation.record as OrbitEvent) })
       if (!current) throw new Error('Current cloud event required')
       if (operation.kind === 'delete') return submit('orbit.delete', { id, revision: current.revision })
-      return submit('orbit.update', { id, revision: current.revision, event: eventInput(operation.record as OrbitEvent) })
+      const event = eventInput(operation.record as OrbitEvent)
+      // Re-saving the version already on screen must not queue a stale overwrite.
+      if (JSON.stringify(event) === JSON.stringify(eventInput(current))) return
+      return submit('orbit.update', { id, revision: current.revision, event })
     },
     async mutateTask(id, mutate) {
       const data = (await snapshot()).data.shredder
