@@ -3,6 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
+import { IDBFactory } from 'fake-indexeddb'
+import { createNectellarDatabase } from '../app/data/database.ts'
+import { captureDeviceBackup, encryptDeviceBackup, decryptDeviceBackup, prepareDeviceSeed } from '../app/data/sync-backup.ts'
 
 test('full sync on a disposable PostgreSQL database', async () => {
   const db = new PGlite()
@@ -108,13 +111,22 @@ test('full sync on a disposable PostgreSQL database', async () => {
       }],
       rushEntries: [{ ...second, position: 0 }],
     }
-    const exportId = randomUUID()
-    await assert.rejects(seed(b, exportId, backup, {}), code('PT403'))
+    const factory = new IDBFactory()
+    const local = createNectellarDatabase(factory)
+    await local.write(Object.entries(backup).flatMap(([store, rows]) =>
+      rows.map(record => ({ kind: 'put', store, record }))))
+    const file = await captureDeviceBackup({ label: 'Synthetic iPhone', origin: 'https://example.test', container: 'standalone' },
+      factory, { getItem: () => JSON.stringify({ theme: 'dark', weatherMode: weather.mode, weatherLocation: weather.location }) })
+    const passphrase = 'synthetic-only-restore-passphrase'
+    const restored = await decryptDeviceBackup(await encryptDeviceBackup(file, passphrase), passphrase)
+    const { p_export_id: exportId, p_records: records, p_preferences: preferences } = await prepareDeviceSeed(restored)
+    assert.deepEqual(records, backup)
+    assert.deepEqual(preferences, { theme: 'dark', weather })
+    await assert.rejects(seed(b, exportId, records, preferences), code('PT403'))
     await db.query('update nectellar_private.sync_members set can_seed = true where owner_id = $1', [b])
     await assert.rejects(seed(b, exportId, { ...backup, shredderHistory: [] }, {}), code('23503'))
     assert.deepEqual(await read(b), { ...empty, owner: b })
-    const preferences = { theme: 'dark', weather }
-    assert.deepEqual(await seed(b, exportId, backup, preferences), {
+    assert.deepEqual(await seed(b, exportId, records, preferences), {
       counts: { orbitEvents: 1, shredderTasks: 1, shredderHistory: 1, rushEntries: 1 },
     })
     assert.deepEqual(await seed(b, exportId, backup, preferences), await seed(b, exportId, backup, preferences))
@@ -123,6 +135,13 @@ test('full sync on a disposable PostgreSQL database', async () => {
     assert.equal((await read(b)).data.shredder.tasks[0].deletedAt, backup.shredderTasks[0].deletedAt)
     assert.equal((await read(b)).data.orbit.events[0].id, backup.orbitEvents[0].id)
     assert.equal((await read(b)).data.rush[0].id, second.id)
+    const restoredCloud = (await read(b)).data
+    assert.equal(restoredCloud.orbit.events[0].createdAt, at)
+    assert.equal(restoredCloud.orbit.events[0].updatedAt, at)
+    assert.deepEqual(restoredCloud.shredder.tasks[0].due, backup.shredderTasks[0].due)
+    assert.deepEqual(restoredCloud.weather, weather)
+    assert.deepEqual(restoredCloud.rush.map(row => [row.id, row.position]), [[second.id, 0]])
+    assert.deepEqual(await local.readAll('orbitEvents'), records.orbitEvents)
     await assert.rejects(seed(b, exportId, backup, { theme: 'light' }), code('PT409'))
     await assert.rejects(seed(b, randomUUID(), backup, preferences), code('PT409'))
 

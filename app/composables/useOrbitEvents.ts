@@ -22,7 +22,7 @@ export function useOrbitEvents() {
       status.value = 'ready'
     } catch {
       if (request === current) {
-        if (import.meta.dev && syncEpoch.value) events.value = []
+        if (syncEpoch.value) events.value = []
         status.value = 'error'
       }
     }

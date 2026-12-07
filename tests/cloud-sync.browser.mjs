@@ -174,7 +174,7 @@ try {
 
   phone.signIn(secondOwner)
   await go(phone.page, '/tasks')
-  await phone.page.getByText(/^(開発用同期：最新|Development sync: up to date)$/).waitFor()
+  await phone.page.getByText(/^(同期済み|Sync up to date)$/).waitFor()
   assert.equal(await phone.page.getByText('Offline two-device task', { exact: true }).count(), 0)
   assert.equal(await phone.page.getByText(/Owner A private queued task/).count(), 0)
   assert.deepEqual((await read(null, secondOwner)).data.shredder.tasks, [])
@@ -191,7 +191,7 @@ try {
     await page.locator('.shredder-quick-add input').fill('Preserved backup fixture')
     await page.locator('.shredder-quick-add [type="submit"]').click()
     await page.getByText('Preserved backup fixture', { exact: true }).waitFor()
-    await page.goto(new URL('/dev-backup', base).href)
+    await page.goto(new URL('/backup', base).href)
     await page.getByLabel('端末名').fill('Synthetic device')
     await page.getByLabel('暗号化パスフレーズ').fill('synthetic-only-passphrase')
     const [download] = await Promise.all([

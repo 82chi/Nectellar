@@ -18,13 +18,17 @@ test('device backups preserve contents, distinguish missing DB, authenticate cip
   const pc = new IDBFactory()
   const storage = { getItem: () => '{"language":"ja","theme":"dark"}' }
   const source = { label: 'iPhone', origin, container: 'standalone' as const }
-  await assert.rejects(captureDeviceBackup(source, phone, storage))
+  const preferencesOnly = await captureDeviceBackup(source, phone, storage)
+  assert.equal(preferencesOnly.originalDatabase, 'absent')
+  assert.equal(preferencesOnly.preferences, storage.getItem())
+  assert.deepEqual(preferencesOnly.counts, { orbitEvents: 0, shredderTasks: 0, shredderHistory: 0, rushEntries: 0 })
   assert.deepEqual(await phone.databases(), [])
   const phoneDB = createNectellarDatabase(phone)
   const pcDB = createNectellarDatabase(pc)
   await phoneDB.write([{ kind: 'put', store: 'orbitEvents', record: event }])
   await pcDB.write([{ kind: 'put', store: 'orbitEvents', record: { ...event, memo: 'Other draft' } }])
   const backup = await captureDeviceBackup(source, phone, storage)
+  assert.equal(backup.originalDatabase, 'present')
   assert.equal(backup.counts.orbitEvents, 1)
   assert.deepEqual(backup.records.orbitEvents, [event])
   assert.deepEqual(await phoneDB.readAll('orbitEvents'), [event])

@@ -21,6 +21,7 @@ type BackupContents = {
   capturedAt: string
   source: DeviceSource
   records: Records
+  originalDatabase?: 'present' | 'absent'
   preferences: string | null
 }
 export type DeviceBackup = BackupContents & {
@@ -49,13 +50,22 @@ function counts(records: Records) {
   }
 }
 
-async function readOriginal(factory: IDBFactory): Promise<Records> {
-  const database = await new Promise<IDBDatabase>((resolve, reject) => {
+async function readOriginal(factory: IDBFactory): Promise<Records | null> {
+  const database = await new Promise<IDBDatabase | null>((resolve, reject) => {
     const request = factory.open(databaseName, databaseVersion)
-    request.onupgradeneeded = () => request.transaction?.abort()
-    request.onerror = () => reject(new Error('Existing Nectellar database could not be read'))
+    let absent = false
+    request.onupgradeneeded = event => {
+      absent = event.oldVersion === 0
+      request.transaction?.abort()
+    }
+    request.onblocked = () => reject(new Error('Existing Nectellar database is blocked'))
+    request.onerror = () => {
+      if (absent && request.error?.name === 'AbortError') resolve(null)
+      else reject(new Error('Existing Nectellar database could not be read'))
+    }
     request.onsuccess = () => resolve(request.result)
   })
+  if (!database) return null
   try {
     return await new Promise<Records>((resolve, reject) => {
       const tx = database.transaction(stores, 'readonly')
@@ -78,10 +88,11 @@ export async function captureDeviceBackup(
   source: DeviceSource, factory: IDBFactory, storage: Pick<Storage, 'getItem'>,
 ): Promise<DeviceBackup> {
   const before = storage.getItem(preferencesKey)
-  const records = await readOriginal(factory)
+  const original = await readOriginal(factory)
+  const records = original ?? { orbitEvents: [], shredderTasks: [], shredderHistory: [], rushEntries: [] }
   if (before !== storage.getItem(preferencesKey)) throw new Error('Preferences changed during backup')
   const contents: BackupContents = {
-    version: 1, source, records, preferences: before,
+    version: 1, source, records, preferences: before, originalDatabase: original ? 'present' : 'absent',
     exportId: crypto.randomUUID(), capturedAt: new Date().toISOString(),
   }
   return validateDeviceBackup({ ...contents, hash: await sha256(contents), counts: counts(records) })
@@ -91,6 +102,8 @@ export async function validateDeviceBackup(backup: DeviceBackup) {
   const { hash, counts: recordedCounts, ...contents } = backup
   if (contents.version !== 1 || typeof contents.source?.label !== 'string'
     || !contents.source.label.trim() || !['safari', 'standalone', 'desktop'].includes(contents.source.container)
+    || (contents.originalDatabase !== undefined && contents.originalDatabase !== 'present' && contents.originalDatabase !== 'absent')
+    || (contents.originalDatabase === 'absent' && Object.values(recordedCounts).some(count => count !== 0))
     || (contents.preferences !== null && typeof contents.preferences !== 'string')
     || canonicalJSON(recordedCounts) !== canonicalJSON(counts(contents.records))
     || hash !== await sha256(contents)) throw new Error('Backup integrity check failed')

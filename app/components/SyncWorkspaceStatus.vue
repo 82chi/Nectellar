@@ -14,7 +14,7 @@ const label = computed(() => {
   if (status.value === 'denied') return ja.value ? '同期用セッションを確認できません' : 'Sync session unavailable'
   if (pending.value.some(edit => edit.blocked)) return ja.value ? '同期に確認が必要' : 'Sync needs attention'
   if (pending.value.length) return ja.value ? `未送信 ${pending.value.length} 件` : `${pending.value.length} pending`
-  if (status.value === 'ready') return ja.value ? '開発用同期：最新' : 'Development sync: up to date'
+  if (status.value === 'ready') return ja.value ? '同期済み' : 'Sync up to date'
   return ja.value ? '同期先に接続中' : 'Connecting to sync'
 })
 

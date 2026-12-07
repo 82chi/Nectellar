@@ -17,7 +17,7 @@ function initialPreferences() {
 }
 
 export function usePreferences() {
-  const remote = import.meta.dev && String(useRuntimeConfig().public.syncWorkspace) === 'true'
+  const remote = useCloudWorkspaceEnabled()
   const preferences = useState<Preferences>('preferences', remote ? () => readPreferences() : initialPreferences)
   const saveError = useState('preferences-save-error', () => false)
   const synced = useState<SyncState | null>('sync-workspace-state', () => null)

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowRight, Check } from '@lucide/vue'
+import { accountApi } from '../../data/sync'
 import { authPreviewMessages } from '../../i18n/auth-preview'
 
 definePageMeta({ authPreview: true })
@@ -7,14 +8,15 @@ definePageMeta({ authPreview: true })
 const { preferences } = usePreferences()
 const copy = computed(() => authPreviewMessages[preferences.value.language])
 const route = useRoute()
-const { suspend } = useDevelopmentAccount()
+const { suspend } = useAccountSession()
+const accountEnabled = useAccountEnabled()
 const loginState = ref<'checking' | 'signed-in' | 'signed-out' | 'unavailable'>(
-  import.meta.dev ? 'checking' : 'unavailable',
+  accountEnabled ? 'checking' : 'unavailable',
 )
 const authError = computed(() => loginState.value === 'signed-out' && route.query.error === 'oauth')
-const enrollmentPending = computed(() => loginState.value === 'signed-out' && route.query.enrollment === 'pending')
+const enrollmentPending = computed(() => import.meta.dev && loginState.value === 'signed-out' && route.query.enrollment === 'pending')
 
-if (import.meta.dev) {
+if (accountEnabled) {
   let sessionRequest: AbortController | undefined
 
   async function checkSession() {
@@ -24,7 +26,7 @@ if (import.meta.dev) {
     loginState.value = 'checking'
 
     try {
-      const response = await fetch('/api/dev/auth/session', { cache: 'no-store', signal: request.signal })
+      const response = await fetch(accountApi + '/session', { cache: 'no-store', signal: request.signal })
       if (response.status === 404) {
         loginState.value = 'unavailable'
         return
@@ -82,14 +84,14 @@ useHead(() => ({ title: copy.value.login + ' · Nectellar' }))
             {{ copy.openApp }}
             <ArrowRight :size="20" aria-hidden="true" />
           </NuxtLink>
-          <form method="post" action="/api/dev/auth/logout" @submit="suspend">
+          <form method="post" :action="accountApi + '/logout'" @submit="suspend">
             <button class="auth-google auth-logout" type="submit">{{ copy.logout }}</button>
           </form>
         </template>
         <p v-else-if="loginState === 'checking'" class="auth-preview-note auth-session-check" role="status">
           {{ copy.checkingSession }}
         </p>
-        <form v-else-if="loginState === 'signed-out'" method="post" action="/api/dev/auth/start">
+        <form v-else-if="loginState === 'signed-out'" method="post" :action="accountApi + '/start'">
           <button class="auth-google" type="submit">
             <span class="auth-google-icon"><img src="/google-g.png" width="20" height="20" alt=""></span>
             {{ copy.google }}

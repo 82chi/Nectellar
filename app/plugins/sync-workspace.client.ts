@@ -2,18 +2,18 @@ import { createSyncClient, SyncRequestError } from '../data/sync'
 import { makeSyncWorkspace, setSyncWorkspace } from '../data/sync-workspace'
 import type { SyncState } from '../data/sync'
 import type { OrbitEvent, ShredderHistoryEvent, ShredderTask } from '../data/models'
-import { developmentAccountChannel, readDevelopmentOwner } from '../composables/useDevelopmentAccount'
+import { accountSessionChannel, readAccountOwner } from '../composables/useAccountSession'
 
 export default defineNuxtPlugin(async nuxt => {
-  if (!import.meta.dev) return
-  const { suspended } = useDevelopmentAccount()
-  const channel = developmentAccountChannel()
+  if (!useAccountEnabled() || window.location.pathname.replace(/\/+$/, '') === '/backup') return
+  const { suspended } = useAccountSession()
+  const channel = accountSessionChannel()
   if (channel) channel.onmessage = event => {
     if (event.data === 'logout') suspended.value = true
   }
   nuxt.vueApp.onUnmount(() => channel?.close())
 
-  if (String(useRuntimeConfig().public.syncWorkspace) !== 'true') return
+  if (!useCloudWorkspaceEnabled()) return
   const epoch = useState('sync-workspace-epoch', () => 0)
   const viewEpoch = useState('sync-workspace-view-epoch', () => 0)
   const state = useState<SyncState | null>('sync-workspace-state', () => null)
@@ -61,7 +61,7 @@ export default defineNuxtPlugin(async nuxt => {
   async function tick() {
     if (suspended.value) return
     try {
-      const currentOwner = await readDevelopmentOwner()
+      const currentOwner = await readAccountOwner()
       if (suspended.value) return
       if (!currentOwner) throw new SyncRequestError(401)
       if (owner !== currentOwner) detach()

@@ -32,7 +32,7 @@ export function useShredder() {
       status.value = 'ready'
     } catch {
       if (request === generation) {
-        if (import.meta.dev && syncEpoch.value) data.value = { tasks: [], history: [] }
+        if (syncEpoch.value) data.value = { tasks: [], history: [] }
         status.value = 'error'
       }
     }

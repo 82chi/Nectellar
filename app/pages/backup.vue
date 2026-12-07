@@ -3,7 +3,6 @@ import { captureDeviceBackup, compareDeviceBackups, decryptDeviceBackup, encrypt
 import type { DeviceBackup, DeviceSource } from '../data/sync-backup'
 
 definePageMeta({ authPreview: true })
-if (!import.meta.dev) throw createError({ statusCode: 404 })
 const { preferences } = usePreferences()
 const ja = computed(() => preferences.value.language === 'ja')
 const label = ref('')
@@ -65,9 +64,10 @@ function selectFile(event: Event) {
 </script>
 
 <template>
-  <AuthPreviewShell back-to="/" :back-label="ja ? 'ホームへ戻る' : 'Back to Home'" :language="preferences.language">
+  <AuthPreviewShell back-to="/" reload-back :back-label="ja ? 'ホームへ戻る' : 'Back to Home'" :language="preferences.language">
     <section class="device-backup">
       <h1>{{ heading }}</h1>
+      <p>{{ ja ? '現在開いているアプリの保存データを暗号化して、この端末に保存します。' : 'Save an encrypted backup of data in this browser or Home Screen app.' }}</p>
       <label class="auth-field">{{ ja ? '端末名' : 'Device label' }} <input v-model="label"></label>
       <label class="auth-field">
         {{ ja ? '保存領域' : 'Storage container' }}
@@ -94,6 +94,7 @@ function selectFile(event: Event) {
       <p v-if="error" role="alert">{{ ja ? 'バックアップの処理に失敗しました。' : 'Could not process the backup.' }}</p>
       <output v-if="inspected">
         <strong>{{ inspected.source.label }}</strong>
+        <p v-if="inspected.originalDatabase === 'absent'">{{ ja ? 'この保存領域に予定・タスク・Rushのデータベースはありません。' : 'No ORBiT, Shredder, or Rush database exists in this storage container.' }}</p>
         <ul>
           <li v-for="(count, key) in inspected.counts" :key="key">{{ key }} · {{ count }}</li>
         </ul>

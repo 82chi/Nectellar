@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { isWeatherLocation } from '../data/preferences'
 import { SyncRequestError } from '../data/sync'
-import { readDevelopmentOwner } from '../composables/useDevelopmentAccount'
+import { readAccountOwner } from '../composables/useAccountSession'
 import type { useWeather } from '../composables/useWeather'
 
 const { weather } = defineProps<{ weather: ReturnType<typeof useWeather> }>()
@@ -9,8 +9,8 @@ const { mode, locating, locationStatus, weatherIssue, useCurrentLocation, useMan
 
 const { preferences, save, t } = usePreferences()
 const dialog = useTemplateRef('dialog')
-const showAccount = import.meta.dev
-const { suspended, signOut } = useDevelopmentAccount()
+const showAccount = useAccountEnabled()
+const { suspended, signOut } = useAccountSession()
 const workspaceView = useState('sync-workspace-view-epoch', () => 0)
 const account = ref<'checking' | 'signed-in' | 'signed-out' | 'unavailable'>('checking')
 const loggingOut = ref(false)
@@ -37,7 +37,7 @@ async function checkAccount() {
   }
   account.value = 'checking'
   try {
-    const owner = await readDevelopmentOwner()
+    const owner = await readAccountOwner()
     if (check === accountCheck && !suspended.value) account.value = owner ? 'signed-in' : 'signed-out'
   } catch (failure) {
     if (check === accountCheck && !suspended.value) {
@@ -160,6 +160,7 @@ defineExpose({ show })
           <button v-if="mode === 'manual'" class="primary-control" type="submit" :disabled="locating">{{ t('save') }}</button>
         </div>
       </form>
+      <a href="/backup" class="text-control settings-account-action">{{ t('deviceBackup') }}</a>
       <section v-if="showAccount" class="settings-account" aria-labelledby="settings-account-heading">
         <h3 id="settings-account-heading">{{ t('account') }}</h3>
         <p v-if="loggingOut" class="settings-hint" role="status">{{ t('accountSigningOut') }}</p>

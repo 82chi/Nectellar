@@ -14,8 +14,15 @@ export default defineNuxtConfig({
     googleDevelopment: { enabled: false, allowedSubject: '', accessCookieSeconds: 3600, httpsOrigin: '' },
     syncDevelopmentEnabled: false,
     syncHostedDevelopmentEnabled: false,
-    public: { syncWorkspace: false },
+    account: { enabled: false, syncEnabled: false, origin: '', supabaseUrl: '', publishableKey: '', allowedGoogleSubject: '' },
+    public: { accountEnabled: false, syncWorkspace: false },
   },
+  hooks: {
+    'nitro:config'(config) {
+      if (!config.dev) config.ignore = [...(config.ignore ?? []), '**/api/dev/**']
+    },
+  },
+  routeRules: { '/backup': { headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } } },
   devtools: { enabled: false },
   devServer: { host: '127.0.0.1' },
   css: ['~/assets/css/main.css', '~/assets/css/orbit.css', '~/assets/css/shredder.css', '~/assets/css/auth-preview.css'],

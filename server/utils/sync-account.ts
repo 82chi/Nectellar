@@ -1,11 +1,11 @@
 import { createError, getHeader, getMethod, getQuery, readBody } from 'h3'
 import type { H3Event } from 'h3'
 import { cloudRPC, parseMutation } from './cloud-development'
-import { developmentGoogleSession, requireDevelopmentOrigin } from './google-development'
+import { readGoogleSession, requireAccountOrigin } from './google-session'
+import type { GoogleSessionConfig } from './google-session'
 import { externalUrl } from '../../app/utils/rush'
 import { isWeatherLocation } from '../../app/data/preferences'
 
-type Config = Parameters<typeof developmentGoogleSession>[1]
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -53,19 +53,11 @@ export function parseSyncMutation(input: unknown) {
   return { p_operation: operation, p_request_id: requestId, p_payload: payload }
 }
 
-export async function handleDevelopmentSync(event: H3Event, config: Config) {
-  const { syncDevelopmentEnabled, syncHostedDevelopmentEnabled } = useRuntimeConfig(event)
-  if (String(syncDevelopmentEnabled) !== 'true' || (config.hosted && (
-    String(syncHostedDevelopmentEnabled) !== 'true' || !config.origin.startsWith('https://')
-  ))) {
-    throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  }
-  // The hosted project must expose only the two member-scoped sync RPCs.
-  const profile = config.hosted ? 'nectellar_sync_api' : 'nectellar_api'
+export async function handleAccountSync(event: H3Event, config: GoogleSessionConfig, profile: 'nectellar_api' | 'nectellar_sync_api') {
   const method = getMethod(event)
   if (method !== 'GET' && method !== 'POST') throw createError({ statusCode: 405, statusMessage: 'Method not allowed' })
-  if (method === 'POST') requireDevelopmentOrigin(event, config)
-  const session = await developmentGoogleSession(event, config)
+  if (method === 'POST') requireAccountOrigin(event, config)
+  const session = await readGoogleSession(event, config)
   if (!session) throw createError({ statusCode: 401, statusMessage: 'Google session required' })
   const owner = getHeader(event, 'x-nectellar-sync-owner')
   if ((method === 'POST' || owner !== undefined) && owner !== session.user.id) {

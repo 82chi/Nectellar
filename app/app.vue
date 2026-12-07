@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const { preferences, t } = usePreferences()
 const route = useRoute()
-const syncWorkspace = import.meta.dev && String(useRuntimeConfig().public.syncWorkspace) === 'true'
+const syncWorkspace = useCloudWorkspaceEnabled()
 const workspaceView = useState('sync-workspace-view-epoch', () => 0)
 
 useHead(() => ({

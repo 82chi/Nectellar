@@ -57,7 +57,7 @@ async function refresh() {
     status.value = 'ready'
   } catch {
     if (load === generation && !dragging.value) {
-      if (import.meta.dev && syncEpoch.value) entries.value = []
+      if (syncEpoch.value) entries.value = []
       status.value = 'error'
     }
   }

@@ -116,7 +116,7 @@ async function callSupabase(connection: LocalSupabase, token: string, path: stri
       signal: AbortSignal.timeout(8000),
     })
   } catch {
-    throw createError({ statusCode: 503, statusMessage: 'Development database unavailable' })
+    throw createError({ statusCode: 503, statusMessage: 'Cloud database unavailable' })
   }
 }
 
@@ -124,14 +124,14 @@ async function responseJSON(response: Response): Promise<unknown> {
   try {
     return await response.json()
   } catch {
-    throw createError({ statusCode: 502, statusMessage: 'Invalid development database response' })
+    throw createError({ statusCode: 502, statusMessage: 'Invalid cloud database response' })
   }
 }
 
 export async function verifiedCloudUser(connection: LocalSupabase, token: string) {
   const response = await callSupabase(connection, token, '/auth/v1/user')
   if ([400, 401, 403].includes(response.status)) throw createError({ statusCode: 401, statusMessage: 'Invalid session' })
-  if (!response.ok) throw createError({ statusCode: 503, statusMessage: 'Development auth unavailable' })
+  if (!response.ok) throw createError({ statusCode: 503, statusMessage: 'Authentication unavailable' })
   const user = await responseJSON(response)
   if (!object(user) || typeof user.id !== 'string' || user.role !== 'authenticated' || user.is_anonymous !== false) {
     throw createError({ statusCode: 403, statusMessage: 'Authenticated account required' })
@@ -162,6 +162,6 @@ export async function cloudRPC(connection: LocalSupabase, token: string, rpc: 'c
   if (response.ok) return result
   const [statusCode, statusMessage] = (object(result) && typeof result.code === 'string'
     && Object.hasOwn(databaseErrors, result.code) ? databaseErrors[result.code] : undefined)
-    ?? [502, 'Development database request failed']
+    ?? [502, 'Cloud database request failed']
   throw createError({ statusCode, statusMessage })
 }

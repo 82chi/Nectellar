@@ -1,6 +1,8 @@
 import type { OrbitEvent, RushEntry, ShredderHistoryEvent, ShredderTask } from './models'
 import type { Preferences } from './preferences'
 
+export const accountApi = import.meta.dev ? '/api/dev/auth' : '/api/account'
+
 export const syncResources = ['orbit', 'shredder', 'rush', 'language', 'theme', 'weather'] as const
 type Resource = typeof syncResources[number]
 type Versioned<T> = T & { revision: string }
@@ -73,7 +75,7 @@ export function createSyncStore(owner: string, factory: IDBFactory) {
 }
 
 async function syncRequest<T>(owner: string, fetcher: typeof fetch, path: string, mutation?: SyncMutation): Promise<T> {
-  const response = await fetcher('/api/dev/auth/sync' + path, {
+  const response = await fetcher(accountApi + '/sync' + path, {
     method: mutation ? 'POST' : 'GET',
     cache: 'no-store',
     credentials: 'same-origin',

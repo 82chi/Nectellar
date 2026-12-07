@@ -140,7 +140,7 @@ export function getSyncWorkspace() {
 }
 
 export function useWorkspaceDatabase() {
-  const remote = import.meta.dev && String(useRuntimeConfig().public.syncWorkspace) === 'true'
+  const remote = useCloudWorkspaceEnabled()
   return (): Database => {
     if (!remote) return getNectellarDatabase()
     if (!workspace) throw new Error('Authenticated sync workspace required')
