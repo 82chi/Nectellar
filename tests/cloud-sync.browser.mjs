@@ -57,8 +57,17 @@ async function device(browser, options) {
     return route.fulfill({ response, body: html.replace('syncWorkspace:false', 'syncWorkspace:true') })
   })
   let offline = false
+  let resumeNetwork
+  let blackhole
   let account = owner
-  await context.route('**/api/dev/auth/session', route => route.fulfill({ json: { user: account ? { id: account } : null } }))
+  const session = route => route.fulfill({ json: { user: account ? { id: account } : null } })
+  await context.route('**/api/dev/auth/session', async route => {
+    if (blackhole) {
+      await blackhole
+      return route.abort('internetdisconnected')
+    }
+    return session(route)
+  })
   await context.route('**/api/dev/auth/logout', route => {
     assert.equal(route.request().method(), 'POST')
     assert.equal(route.request().headers().accept, 'application/json')
@@ -69,6 +78,10 @@ async function device(browser, options) {
   await context.route('**/api/dev/auth/sync', handleSync)
 
   async function handleSync(route) {
+    if (blackhole) {
+      await blackhole
+      return route.abort('internetdisconnected')
+    }
     if (offline) return route.abort('internetdisconnected')
     if (!account) return route.fulfill({ status: 401, json: {} })
     if (route.request().headers()['x-nectellar-sync-owner'] !== account) return route.fulfill({ status: 403, json: {} })
@@ -87,6 +100,8 @@ async function device(browser, options) {
   return {
     context, page,
     online: value => { offline = !value },
+    stallNetwork() { blackhole = new Promise(resolve => { resumeNetwork = resolve }) },
+    restoreNetwork() { blackhole = undefined; resumeNetwork?.() },
     signIn: value => { account = value },
   }
 }
@@ -129,19 +144,37 @@ try {
   await go(phone.page, '/orbit')
   await phone.page.getByText('Two-device calendar', { exact: true }).first().waitFor()
 
+  const phoneDialog = phone.page.locator('[aria-labelledby="orbit-dialog-heading"]')
+  await phone.page.getByText('Two-device calendar', { exact: true }).first().click()
+  await phoneDialog.locator('summary').click()
+  await phoneDialog.getByRole('button', { name: 'Edit', exact: true }).click()
+  phone.stallNetwork()
+  await phoneDialog.locator('textarea').fill('Offline ORBiT memo')
+  await phoneDialog.locator('[type="submit"]').click()
+  await phoneDialog.waitFor({ state: 'hidden', timeout: 4000 })
+  await phone.page.getByText('1 pending', { exact: true }).waitFor()
+  assert.equal((await read()).data.orbit.events[0].memo, 'Synthetic ORBiT note')
+  phone.restoreNetwork()
+  await phone.page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await phone.page.getByText('1 pending', { exact: true }).waitFor({ state: 'hidden' })
+  assert.equal((await read()).data.orbit.events[0].memo, 'Offline ORBiT memo')
+
   await go(phone.page, '/tasks')
-  phone.online(false)
+  phone.stallNetwork()
   await phone.page.locator('.shredder-quick-add input').fill('Offline two-device task')
   await phone.page.locator('.shredder-quick-add [type="submit"]').click()
   await phone.page.getByText('1 pending', { exact: true }).waitFor()
+  await phone.page.locator('.shredder-quick-add input').filter({ visible: true }).evaluate(input => {
+    if (input.value) throw new Error('Quick Add must clear after saving locally')
+  })
   assert.equal((await read()).data.shredder.tasks.length, 0)
-  phone.online(true)
+  phone.restoreNetwork()
   await phone.page.evaluate(() => window.dispatchEvent(new Event('online')))
   await phone.page.getByText('Offline two-device task', { exact: true }).waitFor()
   await go(pc.page, '/tasks')
   await pc.page.getByText('Offline two-device task', { exact: true }).waitFor()
   assert.equal((await read()).data.shredder.tasks.length, 1)
-  assert.equal((await read()).data.orbit.events[0].memo, 'Synthetic ORBiT note')
+  assert.equal((await read()).data.orbit.events[0].memo, 'Offline ORBiT memo')
   for (const { page } of [pc, phone]) {
     const source = await page.evaluate(async () => ({
       preferences: localStorage.getItem('nectellar.preferences.v1'),

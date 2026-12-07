@@ -59,8 +59,9 @@ export function makeSyncWorkspace(client: WorkspaceClient, changed: () => void) 
     await readState()
     await client.enqueue(operation, payload)
     changed()
-    // A queued write is durable even when the network drops. Retrying uses the same ID.
-    await synchronize().catch(() => undefined)
+    // Saving completes with the IndexedDB transaction. The same queued request ID
+    // is used when the workspace can reach the server again.
+    if (navigator.onLine !== false) void synchronize().catch(() => undefined)
   }
 
   const database: Database = {
