@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import { loadRouteLocation } from 'vue-router'
 import type { ShredderTask, TaskStatus } from '../../data/models'
 import type { TaskNotice } from '../../composables/useShredder'
 import { taskStatuses } from '../../utils/shredder'
 
 const route = useRoute()
+const router = useRouter()
 const store = useShredder()
+const cloudWorkspace = useCloudWorkspaceEnabled()
+const syncStatus = useState('sync-workspace-status', () => 'checking')
 const { t } = useShredderText()
 const { onCompositionStart, onCompositionEnd, onTitleKeydown, blocksTitleSubmit, keyboardInset } = useShredderKeyboard()
 const back = computed(() => route.query.from === 'history' ? '/tasks/history' : '/tasks')
@@ -20,11 +24,14 @@ let finished = false
 
 useHead(() => ({ title: t('detail') + ' · Nectellar' }))
 
-watch(task, value => {
-  if (!value || busy.value || dirty.value) return
+function resetDraft(value: ShredderTask) {
   original.value = value
   Object.assign(draft, { title: value.title, memo: value.memo ?? '', status: value.status, starred: value.starred, date: value.due?.date ?? '', time: value.due?.time ?? '' })
   initial.value = JSON.stringify(draft)
+}
+
+watch(task, value => {
+  if (value && !busy.value && !dirty.value) resetDraft(value)
 }, { immediate: true })
 
 function guardUnload(event: BeforeUnloadEvent) {
@@ -33,7 +40,12 @@ function guardUnload(event: BeforeUnloadEvent) {
   event.returnValue = ''
 }
 
-onMounted(() => window.addEventListener('beforeunload', guardUnload))
+onMounted(() => {
+  window.addEventListener('beforeunload', guardUnload)
+  if (cloudWorkspace && navigator.onLine !== false) {
+    void loadRouteLocation(router.resolve(back.value)).catch(() => undefined)
+  }
+})
 onBeforeUnmount(() => window.removeEventListener('beforeunload', guardUnload))
 onBeforeRouteLeave(() => finished || (!busy.value && (!dirty.value || window.confirm(t('confirmDiscard')))))
 
@@ -48,6 +60,12 @@ async function save(remove = false) {
   }))
   busy.value = false
   if (!error.value) {
+    if (cloudWorkspace && (navigator.onLine === false || syncStatus.value === 'offline'
+      || router.resolve(back.value).matched.some(record => typeof record.components?.default === 'function'))) {
+      // Saving must finish even if the browser has not loaded the return route.
+      resetDraft(task.value ?? expected)
+      return
+    }
     finished = true
     await navigateTo(back.value)
   }

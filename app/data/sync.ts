@@ -25,11 +25,18 @@ export interface SyncMutation {
   operation: string
   payload: Record<string, unknown>
 }
+export interface PendingTaskDraft {
+  task: ShredderTask
+  addHistory?: ShredderHistoryEvent
+  deleteHistory?: string
+}
+
 export interface PendingMutation extends SyncMutation {
   blocked?: number
   attempted?: boolean
   after?: string
   draftUpdatedAt?: string
+  taskDraft?: PendingTaskDraft
 }
 export interface SyncState {
   snapshot?: SyncSnapshot
@@ -167,17 +174,19 @@ export function createSyncClient(owner: string, factory: IDBFactory, fetcher: ty
   return {
     disconnect: () => { disconnected = true },
     read: () => state(),
-    enqueue: (operation: string, payload: Record<string, unknown>, draftUpdatedAt?: string) =>
+    enqueue: (operation: string, payload: Record<string, unknown>, draftUpdatedAt?: string, taskDraft?: PendingTaskDraft) =>
       state(local => {
         if (disconnected) throw new SyncRequestError(401)
-        const edit: PendingMutation = { requestId: crypto.randomUUID(), operation, payload, attempted: false, draftUpdatedAt }
-        if (draftUpdatedAt) {
+        const edit: PendingMutation = { requestId: crypto.randomUUID(), operation, payload, attempted: false, draftUpdatedAt, taskDraft }
+        if (draftUpdatedAt || (taskDraft && payload.id)) {
           const group = operation.split('.')[0] + '.'
           const index = local.pending.findLastIndex(entry => entry.payload.id === payload.id && entry.operation.startsWith(group))
           const previous = local.pending[index]
-          if (previous?.draftUpdatedAt && previous.operation === operation
-            && previous.payload.revision === payload.revision) {
-            if (!previous.blocked && previous.attempted === false) {
+          if ((previous?.draftUpdatedAt || previous?.taskDraft) && previous.payload.revision === payload.revision) {
+            // Keep completion, reopen and undo operations in order so the server records their history.
+            const canReplace = draftUpdatedAt && previous.draftUpdatedAt && previous.operation === operation
+              && !previous.taskDraft?.addHistory && !taskDraft?.addHistory
+            if (canReplace && !previous.blocked && previous.attempted === false) {
               local.pending[index] = { ...edit, after: previous.after }
               return
             }

@@ -20,6 +20,10 @@ const dockSpace = ref(94)
 
 useHead({ title: 'Shredder · Nectellar' })
 
+function pendingCreate(task: ShredderTask) {
+  return 'revision' in task && task.revision === '0'
+}
+
 function add(title: string, due: ShredderTask['due']) {
   return store.perform(repository => repository.add(title, due))
 }
@@ -30,7 +34,7 @@ async function update(task: ShredderTask, action: 'cycle' | 'star' | 'undo') {
   error.value = await store.perform(repository => {
     if (action === 'undo') return repository.undo(task)
     return repository.update(task, {
-      title: task.title, due: task.due,
+      title: task.title, memo: task.memo, due: task.due,
       status: action === 'cycle' ? nextTaskStatus[task.status] : task.status,
       starred: action === 'star' ? !task.starred : task.starred,
     })
@@ -56,7 +60,7 @@ async function update(task: ShredderTask, action: 'cycle' | 'star' | 'undo') {
       <p v-else-if="!visible.length" class="shredder-message" role="status">{{ t(query.trim() ? 'noResults' : 'noTasks') }}</p>
       <ul v-else class="shredder-list">
         <ShredderRow
-          v-for="task in visible" :key="task.id" :task="task" :now="store.now.value" :busy="busy"
+          v-for="task in visible" :key="task.id" :task="task" :now="store.now.value" :busy="busy" :pending-create="pendingCreate(task)"
           @cycle="update(task, 'cycle')" @star="update(task, 'star')" @undo="update(task, 'undo')"
         />
       </ul>

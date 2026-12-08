@@ -48,10 +48,12 @@ async function setup() {
 async function device(browser, options) {
   const context = await browser.newContext(options)
   let disconnected = false
+  let blockTaskList = false
   await context.route('**/*', async route => {
     if (disconnected) return route.abort('internetdisconnected')
     const url = new URL(route.request().url())
     if (url.origin !== new URL(base).origin) return route.abort()
+    if (blockTaskList && /\/pages\/tasks\/index\.vue$/.test(url.pathname)) return route.abort('internetdisconnected')
     if (route.request().resourceType() !== 'document') return route.fallback()
     const response = await route.fetch()
     const html = await response.text()
@@ -104,6 +106,7 @@ async function device(browser, options) {
   return {
     context, page,
     online: value => { offline = !value },
+    blockTaskList: value => { blockTaskList = value },
     async disconnect(value) {
       disconnected = value
       await context.setOffline(value)
@@ -184,7 +187,7 @@ try {
   assert.equal(await pcDialog.locator('textarea').inputValue(), 'Latest offline ORBiT memo')
 
   await go(phone.page, '/tasks')
-  phone.stallNetwork()
+  await phone.disconnect(true)
   await phone.page.locator('.shredder-quick-add input').fill('Offline two-device task')
   await phone.page.locator('.shredder-quick-add [type="submit"]').click()
   await phone.page.getByText('1 pending', { exact: true }).waitFor()
@@ -192,15 +195,20 @@ try {
     if (input.value) throw new Error('Quick Add must clear after saving locally')
   })
   assert.equal((await read()).data.shredder.tasks.length, 0)
-  phone.restoreNetwork()
-  await phone.page.evaluate(() => window.dispatchEvent(new Event('online')))
-  await phone.page.getByText('Offline two-device task', { exact: true }).waitFor()
+  const provisionalRow = phone.page.locator('.shredder-row').filter({ hasText: 'Offline two-device task' })
+  await provisionalRow.waitFor()
+  assert.equal(await provisionalRow.getByRole('link').count(), 0)
+  await phone.disconnect(false)
+  await provisionalRow.getByRole('link', { name: 'Offline two-device task' }).waitFor()
   await go(pc.page, '/tasks')
   await pc.page.getByText('Offline two-device task', { exact: true }).waitFor()
   assert.equal((await read()).data.shredder.tasks.length, 1)
   const taskTitle = 'Offline two-device task'
   const taskMemo = page => page.locator('[name="shredder-task-memo"]')
-  await phone.page.getByText(taskTitle, { exact: true }).click()
+  // Direct entry means the list route has never been visited by this document.
+  const taskPath = await phone.page.getByRole('link', { name: taskTitle }).getAttribute('href')
+  phone.blockTaskList(true)
+  await go(phone.page, taskPath)
   await taskMemo(phone.page).waitFor()
   await phone.disconnect(true)
   for (const [before, after] of [
@@ -211,14 +219,23 @@ try {
     await taskMemo(phone.page).fill(after)
     await phone.page.getByRole('button', { name: 'Save', exact: true }).click()
     await phone.page.getByText('1 pending', { exact: true }).waitFor()
-    await phone.page.getByText(taskTitle, { exact: true }).click()
-    await taskMemo(phone.page).waitFor()
+    assert.equal(new URL(phone.page.url()).pathname, taskPath)
+    await phone.page.waitForFunction(() => document.querySelector('.shredder-edit-form [type="submit"]')?.disabled)
   }
   assert.equal(await taskMemo(phone.page).inputValue(), 'Latest offline Shredder memo')
   assert.equal((await read()).data.shredder.tasks[0].memo ?? '', '')
+  await phone.page.locator('select[name="status"]').selectOption('inProgress')
+  await phone.page.getByRole('button', { name: 'Save', exact: true }).click()
+  await phone.page.getByText('1 pending', { exact: true }).waitFor()
+  assert.equal(new URL(phone.page.url()).pathname, taskPath)
+  assert.equal(await phone.page.locator('select[name="status"]').inputValue(), 'inProgress')
+  assert.equal((await read()).data.shredder.tasks[0].status, 'open')
   await phone.disconnect(false)
-  await phone.page.getByText('1 pending', { exact: true }).waitFor({ state: 'hidden' })
-  assert.equal((await read()).data.shredder.tasks[0].memo, 'Latest offline Shredder memo')
+  await phone.page.getByText('Sync up to date', { exact: true }).waitFor()
+  const savedTask = (await read()).data.shredder.tasks[0]
+  assert.equal(savedTask.memo, 'Latest offline Shredder memo')
+  assert.equal(savedTask.status, 'inProgress')
+  phone.blockTaskList(false)
   await refresh(pc.page)
   await pc.page.getByText(taskTitle, { exact: true }).click()
   assert.equal(await taskMemo(pc.page).inputValue(), 'Latest offline Shredder memo')
@@ -263,7 +280,7 @@ try {
   assert.equal((await read()).data.shredder.tasks.length, 1)
   phone.signIn(owner)
   await refresh(phone.page)
-  await phone.page.getByText('Owner A private queued task', { exact: true }).waitFor()
+  await phone.page.getByRole('link', { name: 'Owner A private queued task', exact: true }).waitFor()
   assert.equal((await read()).data.shredder.tasks.length, 2)
 
   const backupContext = await chrome.newContext()
