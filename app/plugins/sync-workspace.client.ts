@@ -2,9 +2,9 @@ import { createSyncClient, SyncRequestError } from '../data/sync'
 import { makeSyncWorkspace, setSyncWorkspace } from '../data/sync-workspace'
 import type { SyncState } from '../data/sync'
 import type { OrbitEvent, ShredderHistoryEvent, ShredderTask } from '../data/models'
-import { accountSessionChannel, readAccountOwner } from '../composables/useAccountSession'
+import { accountSessionChannel, cachedSyncOwner, cachedSyncOwnerKey, readAccountOwner, rememberSyncOwner } from '../composables/useAccountSession'
 
-export default defineNuxtPlugin(async nuxt => {
+export default defineNuxtPlugin(nuxt => {
   if (!useAccountEnabled() || window.location.pathname.replace(/\/+$/, '') === '/backup') return
   const { suspended } = useAccountSession()
   const channel = accountSessionChannel()
@@ -58,6 +58,15 @@ export default defineNuxtPlugin(async nuxt => {
     })
   }
 
+  function attach(currentOwner: string) {
+    owner = currentOwner
+    const current = makeSyncWorkspace(createSyncClient(currentOwner, window.indexedDB), changed, () => { void update() })
+    workspace = current
+    setSyncWorkspace(current)
+    changed()
+    return current
+  }
+
   async function tick() {
     if (suspended.value) return
     try {
@@ -65,15 +74,12 @@ export default defineNuxtPlugin(async nuxt => {
       if (suspended.value) return
       if (!currentOwner) throw new SyncRequestError(401)
       if (owner !== currentOwner) detach()
-      if (!workspace) {
-        owner = currentOwner
-        workspace = makeSyncWorkspace(createSyncClient(owner, window.indexedDB), changed)
-        setSyncWorkspace(workspace)
-      }
-      const current = workspace
+      const current = workspace ?? attach(currentOwner)
+      rememberSyncOwner(currentOwner)
       const local = await current.synchronize()
       if (workspace !== current || suspended.value) return
       state.value = local
+      epoch.value++
       status.value = 'ready'
       retryAt = 0
       delay = 2000
@@ -81,7 +87,10 @@ export default defineNuxtPlugin(async nuxt => {
       if (suspended.value) return
       const denied = error instanceof SyncRequestError && [401, 403, 404].includes(error.status)
       status.value = denied ? 'denied' : 'offline'
-      if (denied) detach()
+      if (denied && error.status !== 401) {
+        rememberSyncOwner(null)
+        detach()
+      }
       retryAt = Date.now() + delay
       delay = Math.min(delay * 2, 60000)
     }
@@ -98,6 +107,11 @@ export default defineNuxtPlugin(async nuxt => {
       })
     } else onVisible()
   }
+  const onOwnerChanged = (event: StorageEvent) => {
+    if (event.key !== cachedSyncOwnerKey || !owner || owner === event.newValue) return
+    detach()
+  }
+  window.addEventListener('storage', onOwnerChanged)
   window.addEventListener('online', onOnline)
   window.addEventListener('pageshow', onVisible)
   document.addEventListener('visibilitychange', onVisible)
@@ -112,6 +126,7 @@ export default defineNuxtPlugin(async nuxt => {
   }, { flush: 'sync' })
   nuxt.vueApp.onUnmount(() => {
     window.clearInterval(timer)
+    window.removeEventListener('storage', onOwnerChanged)
     window.removeEventListener('online', onOnline)
     window.removeEventListener('pageshow', onVisible)
     document.removeEventListener('visibilitychange', onVisible)
@@ -119,5 +134,7 @@ export default defineNuxtPlugin(async nuxt => {
     stopAccount()
     detach()
   })
-  await update()
+  const cached = cachedSyncOwner()
+  if (cached) attach(cached)
+  if (navigator.onLine !== false) void update()
 })

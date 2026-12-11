@@ -91,7 +91,7 @@ useHead(() => ({ title: copy.value.login + ' · Nectellar' }))
         <p v-else-if="loginState === 'checking'" class="auth-preview-note auth-session-check" role="status">
           {{ copy.checkingSession }}
         </p>
-        <form v-else-if="loginState === 'signed-out'" method="post" :action="accountApi + '/start'">
+        <form v-else-if="loginState === 'signed-out'" method="post" :action="accountApi + '/start'" @submit="suspend">
           <button class="auth-google" type="submit">
             <span class="auth-google-icon"><img src="/google-g.png" width="20" height="20" alt=""></span>
             {{ copy.google }}

@@ -52,38 +52,26 @@ function withPendingEdits(state: SyncState) {
   return { ...snapshot, data }
 }
 
-export function makeSyncWorkspace(client: WorkspaceClient, changed: () => void) {
-  let accessible = true
+export function makeSyncWorkspace(client: WorkspaceClient, changed: () => void, requestSync: () => void) {
   let disconnected = false
 
   function disconnect() {
     disconnected = true
-    accessible = false
     client.disconnect()
   }
 
   async function readState() {
-    if (!accessible) throw new SyncRequestError(401)
+    if (disconnected) throw new SyncRequestError(401)
     const state = await client.read()
-    if (!accessible) throw new SyncRequestError(401)
+    if (disconnected) throw new SyncRequestError(401)
     return state
   }
 
   async function synchronize() {
     if (disconnected) throw new SyncRequestError(401)
-    try {
-      const state = await client.synchronize()
-      if (disconnected) throw new SyncRequestError(401)
-      accessible = true
-      changed()
-      return state
-    } catch (error) {
-      if (error instanceof SyncRequestError && [401, 403].includes(error.status)) {
-        accessible = false
-        changed()
-      }
-      throw error
-    }
+    const state = await client.synchronize()
+    if (disconnected) throw new SyncRequestError(401)
+    return state
   }
 
   async function snapshot() {
@@ -99,7 +87,7 @@ export function makeSyncWorkspace(client: WorkspaceClient, changed: () => void) 
     changed()
     // Saving completes with the IndexedDB transaction. The same queued request ID
     // is used when the workspace can reach the server again.
-    if (navigator.onLine !== false) void synchronize().catch(() => undefined)
+    if (navigator.onLine !== false) requestSync()
   }
 
   const database: Database = {

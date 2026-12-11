@@ -11,10 +11,19 @@ const failed = ref(false)
 const pending = computed(() => state.value?.pending ?? [])
 const ja = computed(() => preferences.value.language === 'ja')
 const label = computed(() => {
-  if (status.value === 'denied') return ja.value ? '同期用セッションを確認できません' : 'Sync session unavailable'
+  if (status.value === 'denied') {
+    const message = ja.value ? '同期には再ログインが必要' : 'Sign in again to sync'
+    if (!pending.value.length) return message
+    return message + (ja.value ? ' · 未送信 ' + pending.value.length + ' 件' : ' · ' + pending.value.length + ' pending')
+  }
   if (pending.value.some(edit => edit.blocked)) return ja.value ? '同期に確認が必要' : 'Sync needs attention'
   if (pending.value.length) return ja.value ? `未送信 ${pending.value.length} 件` : `${pending.value.length} pending`
   if (status.value === 'ready') return ja.value ? '同期済み' : 'Sync up to date'
+  if (status.value === 'offline' || (import.meta.client && !navigator.onLine)) {
+    return state.value?.snapshot
+      ? (ja.value ? 'オフライン · 端末のデータを表示中' : 'Offline · showing device data')
+      : (ja.value ? '未取得 · 接続後に同期' : 'Not downloaded · waiting for connection')
+  }
   return ja.value ? '同期先に接続中' : 'Connecting to sync'
 })
 

@@ -1,6 +1,25 @@
 import { accountApi, SyncRequestError } from '../data/sync'
 
 const authChannel = 'nectellar-account-session'
+export const cachedSyncOwnerKey = 'nectellar.sync.owner.v1'
+
+export function cachedSyncOwner(): string | null {
+  try {
+    const owner = localStorage.getItem(cachedSyncOwnerKey)
+    return owner && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(owner) ? owner : null
+  } catch {
+    return null
+  }
+}
+
+export function rememberSyncOwner(owner: string | null) {
+  try {
+    if (owner) localStorage.setItem(cachedSyncOwnerKey, owner)
+    else localStorage.removeItem(cachedSyncOwnerKey)
+  } catch {
+    // If storage is unavailable, the online session can still be restored.
+  }
+}
 let sessionRequest: Promise<string | null> | undefined
 
 export function readAccountOwner() {
@@ -25,6 +44,7 @@ export function useAccountSession() {
   const suspended = useState('account-session-suspended', () => false)
 
   function suspend() {
+    rememberSyncOwner(null)
     suspended.value = true
     const channel = accountSessionChannel()
     channel?.postMessage('logout')
