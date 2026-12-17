@@ -119,7 +119,7 @@ button:disabled { cursor: default; }
   gap: .4rem;
 }
 
-.header-actions { grid-area: actions; min-width: 0; }
+.header-actions { position: relative; z-index: 1; grid-area: actions; min-width: 0; }
 .header-actions .round-control { padding-inline: .55rem; }
 
 .round-control {
@@ -509,6 +509,19 @@ a.rush-card-link:hover { background: var(--surface-soft); }
   }
   .wordmark span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .brand-mark { width: .7em; height: .7em; }
+}
+
+@media (max-width: 30rem) {
+  .header-content:has(.sync-workspace-status):has([aria-controls="nectellar-search"]) .wordmark {
+    font-size: clamp(18px, calc(8vw - 8px), 1.52rem);
+    gap: 3px;
+  }
+  .header-actions:has(.sync-workspace-status):has([aria-controls="nectellar-search"]) .round-control {
+    --control-size: clamp(36px, calc(12.5vw - 4px), 44px);
+    min-width: var(--control-size);
+    flex-basis: var(--control-size);
+    min-height: var(--control-size);
+  }
 }
 
 @media (min-width: 40rem) {

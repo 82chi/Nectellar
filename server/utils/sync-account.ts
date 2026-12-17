@@ -63,10 +63,19 @@ export async function handleAccountSync(event: H3Event, config: GoogleSessionCon
   if ((method === 'POST' || owner !== undefined) && owner !== session.user.id) {
     throw createError({ statusCode: 403, statusMessage: 'Sync account changed' })
   }
+  // A full-sync tab must not treat a Rush-only snapshot as its entire workspace.
+  if (getHeader(event, 'x-nectellar-sync-scope') !== 'rush-v2') {
+    throw createError({ statusCode: 426, statusMessage: 'Reload required' })
+  }
   if (method === 'GET') {
     const { after } = getQuery(event)
     if (after !== undefined && !cursor(after)) return invalid()
-    return cloudRPC(config.connection, session.token, 'sync_read', { p_after: after ?? null }, profile)
+    const result = await cloudRPC(config.connection, session.token, 'sync_read', { p_after: after ?? null }, profile)
+    if (!record(result) || !record(result.data) || !record(result.revisions)) throw createError({ statusCode: 502 })
+    return {
+      owner: result.owner, cursor: result.cursor, revisions: { rush: result.revisions.rush },
+      data: result.data.rush === undefined ? {} : { rush: result.data.rush },
+    }
   }
   if (getHeader(event, 'content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
     throw createError({ statusCode: 415, statusMessage: 'JSON required' })
@@ -78,5 +87,7 @@ export async function handleAccountSync(event: H3Event, config: GoogleSessionCon
   if (!/^\d+$/.test(bytes) || Number(bytes) > 1024 * 1024) {
     throw createError({ statusCode: 413, statusMessage: 'Sync request too large' })
   }
-  return cloudRPC(config.connection, session.token, 'sync_write', parseSyncMutation(await readBody(event)), profile)
+  const mutation = parseSyncMutation(await readBody(event))
+  if (mutation.p_operation !== 'rush.replace') return invalid()
+  return cloudRPC(config.connection, session.token, 'sync_write', mutation, profile)
 }

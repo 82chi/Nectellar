@@ -6,6 +6,7 @@ const taskQuery = useState('shredder-query', () => '')
 const route = useRoute()
 const weather = useWeather()
 const taskText = useShredderText()
+const syncWorkspace = useCloudWorkspaceEnabled()
 const searchTasks = computed(() => route.path === '/tasks')
 const searchOpen = ref(false)
 const searchButton = useTemplateRef('searchButton')
@@ -48,6 +49,7 @@ function switchTheme() {
       </NuxtLink>
 
       <div class="header-actions">
+        <SyncWorkspaceStatus v-if="syncWorkspace" />
         <button class="round-control language-control" type="button" :aria-label="t('changeLanguage')" @click="switchLanguage">
           <Globe2 aria-hidden="true" />
           {{ preferences.language === 'ja' ? 'JP' : 'EN' }}

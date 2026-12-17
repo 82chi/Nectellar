@@ -51,7 +51,7 @@ export class SyncRequestError extends Error {
   }
 }
 
-export function createSyncStore(owner: string, factory: IDBFactory) {
+export function createSyncStore<T = SyncState>(owner: string, factory: IDBFactory, key = 'current') {
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(owner)) throw new Error('Invalid sync owner')
   const database = new Promise<IDBDatabase>((resolve, reject) => {
     const request = factory.open('nectellar-cloud-v1-' + owner, 1)
@@ -59,20 +59,20 @@ export function createSyncStore(owner: string, factory: IDBFactory) {
     request.onerror = () => reject(request.error)
     request.onsuccess = () => resolve(request.result)
   })
-  return async function update(reduce?: (state: SyncState) => void): Promise<SyncState> {
+  return async function update(reduce?: (state: T) => void): Promise<T> {
     const db = await database
     return new Promise((resolve, reject) => {
       const transaction = db.transaction('state', reduce ? 'readwrite' : 'readonly')
       const store = transaction.objectStore('state')
-      const get = store.get('current')
-      let state: SyncState
+      const get = store.get(key)
+      let state: T
       let failure: unknown
       get.onsuccess = () => {
         state = get.result ?? { pending: [] }
         if (!reduce) return
         try {
           reduce(state)
-          store.put(state, 'current')
+          store.put(state, key)
         } catch (error) {
           failure = error
           transaction.abort()
@@ -84,12 +84,12 @@ export function createSyncStore(owner: string, factory: IDBFactory) {
   }
 }
 
-async function syncRequest<T>(owner: string, fetcher: typeof fetch, path: string, mutation?: SyncMutation): Promise<T> {
+export async function syncRequest<T>(owner: string, fetcher: typeof fetch, path: string, mutation?: SyncMutation): Promise<T> {
   const response = await fetcher(accountApi + '/sync' + path, {
     method: mutation ? 'POST' : 'GET',
     cache: 'no-store',
     credentials: 'same-origin',
-    headers: { 'X-Nectellar-Sync-Owner': owner, ...(mutation && { 'Content-Type': 'application/json' }) },
+    headers: { 'X-Nectellar-Sync-Owner': owner, 'X-Nectellar-Sync-Scope': 'rush-v2', ...(mutation && { 'Content-Type': 'application/json' }) },
     body: mutation && JSON.stringify(mutation),
     signal: AbortSignal.timeout(15000),
   })

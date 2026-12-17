@@ -26,17 +26,19 @@ function transactionComplete(transaction: IDBTransaction): Promise<void> {
   })
 }
 
-export function createNectellarDatabase(factory: IDBFactory) {
+export function createNectellarDatabase(factory: IDBFactory, name = databaseName,
+  initial?: Partial<{ [K in StoreName]: StoreRecords[K][] }>) {
   let connection: Promise<IDBDatabase> | undefined
 
   function open() {
     connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = factory.open(databaseName, databaseVersion)
+      const request = factory.open(name, databaseVersion)
       let blocked = false
       request.onupgradeneeded = () => {
         for (const name of storeNames) {
           if (!request.result.objectStoreNames.contains(name)) {
-            request.result.createObjectStore(name, { keyPath: 'id' })
+            const store = request.result.createObjectStore(name, { keyPath: 'id' })
+            for (const record of initial?.[name] ?? []) store.add(record)
           }
         }
       }

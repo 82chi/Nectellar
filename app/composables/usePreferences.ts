@@ -1,7 +1,5 @@
 import { preferencesKey, readPreferences } from '../data/preferences'
 import type { Preferences } from '../data/preferences'
-import { cloudPreferences, getSyncWorkspace } from '../data/sync-workspace'
-import type { SyncState } from '../data/sync'
 import { en, ja } from '../i18n/messages'
 import type { Message } from '../i18n/messages'
 
@@ -20,20 +18,13 @@ export function usePreferences() {
   const remote = useCloudWorkspaceEnabled()
   const preferences = useState<Preferences>('preferences', remote ? () => readPreferences() : initialPreferences)
   const saveError = useState('preferences-save-error', () => false)
-  const synced = useState<SyncState | null>('sync-workspace-state', () => null)
-  const displayed = computed(() => remote ? cloudPreferences(synced.value?.snapshot?.data, preferences.value) : preferences.value)
+  const key = useState('device-preferences-key', () => remote ? preferencesKey + '.guest' : preferencesKey)
 
   async function save(changes: Partial<Preferences>) {
-    const next = { ...displayed.value, ...changes }
+    const next = { ...preferences.value, ...changes }
     try {
-      if (remote) {
-        const workspace = getSyncWorkspace()
-        if (!workspace) throw new Error('Authenticated sync workspace required')
-        await workspace.savePreferences(changes, displayed.value)
-      } else {
-        window.localStorage.setItem(preferencesKey, JSON.stringify(next))
-        preferences.value = next
-      }
+      window.localStorage.setItem(key.value, JSON.stringify(next))
+      preferences.value = next
       saveError.value = false
       return true
     } catch {
@@ -43,8 +34,8 @@ export function usePreferences() {
   }
 
   function t(key: Message) {
-    return (displayed.value.language === 'ja' ? ja : en)[key]
+    return (preferences.value.language === 'ja' ? ja : en)[key]
   }
 
-  return { preferences: displayed, saveError: readonly(saveError), save, t }
+  return { preferences: readonly(preferences), saveError: readonly(saveError), save, t }
 }

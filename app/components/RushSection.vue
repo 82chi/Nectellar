@@ -11,7 +11,7 @@ import { rushHoldDelay, selectRushEntries } from '../utils/rush'
 const { t } = usePreferences()
 const label = useRushText()
 const database = useWorkspaceDatabase()
-const syncEpoch = useState('sync-workspace-epoch', () => 0)
+const syncEpoch = useState('rush-epoch', () => 0)
 const entries = shallowRef<RushEntry[]>([])
 const status = ref<'loading' | 'ready' | 'error'>('loading')
 const query = ref('')

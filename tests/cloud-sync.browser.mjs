@@ -46,7 +46,7 @@ async function setup() {
 }
 
 async function device(browser, options) {
-  const context = await browser.newContext(options)
+  const context = await browser.newContext({ ...options, serviceWorkers: 'block' })
   let disconnected = false
   let blockTaskList = false
   await context.route('**/*', async route => {
@@ -65,7 +65,7 @@ async function device(browser, options) {
   let blackhole
   let account = owner
   const session = route => route.fulfill({ json: { user: account ? { id: account } : null } })
-  await context.route('**/api/dev/auth/session', async route => {
+  await context.route('**/api/**/session', async route => {
     if (disconnected) return route.abort('internetdisconnected')
     if (blackhole) {
       await blackhole
@@ -73,14 +73,14 @@ async function device(browser, options) {
     }
     return session(route)
   })
-  await context.route('**/api/dev/auth/logout', route => {
+  await context.route('**/api/**/logout', route => {
     assert.equal(route.request().method(), 'POST')
     assert.equal(route.request().headers().accept, 'application/json')
     account = null
     return route.fulfill({ status: 204 })
   })
-  await context.route('**/api/dev/auth/sync?*', handleSync)
-  await context.route('**/api/dev/auth/sync', handleSync)
+  await context.route('**/api/**/sync?*', handleSync)
+  await context.route('**/api/**/sync', handleSync)
 
   async function handleSync(route) {
     if (disconnected) return route.abort('internetdisconnected')
@@ -91,11 +91,13 @@ async function device(browser, options) {
     if (offline) return route.abort('internetdisconnected')
     if (!account) return route.fulfill({ status: 401, json: {} })
     if (route.request().headers()['x-nectellar-sync-owner'] !== account) return route.fulfill({ status: 403, json: {} })
+    assert.equal(route.request().headers()['x-nectellar-sync-scope'], 'rush-v2')
     const requestOwner = account
     try {
       const json = route.request().method() === 'POST'
         ? await write(route.request().postDataJSON(), requestOwner)
         : await read(new URL(route.request().url()).searchParams.get('after'), requestOwner)
+      if (json.data) json.data = json.data.rush ? { rush: json.data.rush } : {}
       return route.fulfill({ json })
     } catch (error) {
       if (error.code === 'PT409') return route.fulfill({ status: 409, json: {} })
@@ -124,7 +126,7 @@ async function go(page, path) {
 
 async function refresh(page) {
   await page.locator('.sync-workspace-status > summary').click()
-  await page.locator('.sync-workspace-status > button').click()
+  await page.locator('.sync-workspace-status .sync-panel > button').click()
   await page.locator('.sync-workspace-status > summary').click()
 }
 
@@ -137,151 +139,134 @@ try {
   const pc = await device(chrome, { viewport: { width: 1280, height: 800 } })
   const phone = await device(safari, { ...devices['iPhone 13'], viewport: { width: 390, height: 844 } })
   await Promise.all([go(pc.page, '/'), go(phone.page, '/')])
-  await pc.page.locator('[data-rush-id="a"] .rush-handle').press('ArrowRight')
-  await refresh(phone.page)
-  await phone.page.locator('.rush-grid > li').first().and(phone.page.locator('[data-rush-id="b"]')).waitFor()
-  await phone.page.locator('.language-control').click()
-  await phone.page.locator('html[lang="en"]').waitFor()
-  await refresh(pc.page)
-  await pc.page.locator('html[lang="en"]').waitFor()
-
-  await go(pc.page, '/orbit')
-  await pc.page.locator('.orbit-add').click()
-  const dialog = pc.page.locator('[aria-labelledby="orbit-dialog-heading"]')
-  await dialog.locator('[name="title"]').fill('Two-device calendar')
-  await dialog.locator('textarea').fill('Synthetic ORBiT note')
-  await dialog.locator('[type="submit"]').click()
-  await dialog.waitFor({ state: 'hidden' })
-  await go(phone.page, '/orbit')
-  await phone.page.getByText('Two-device calendar', { exact: true }).first().waitFor()
-
-  async function orbitEditor(page) {
-    const editor = page.locator('[aria-labelledby="orbit-dialog-heading"]')
-    await page.getByText('Two-device calendar', { exact: true }).first().click()
-    await editor.locator('summary').click()
-    await editor.getByRole('button', { name: 'Edit', exact: true }).click()
-    return editor
+  for (const page of [phone.page, pc.page]) {
+    const icon = page.locator('.header-actions > :first-child > summary[data-sync="ready"]')
+    await icon.waitFor()
+    const panel = page.locator('.sync-panel')
+    assert.equal(await panel.isVisible(), false)
+    await icon.press('Enter')
+    await panel.waitFor()
+    await icon.press('Escape')
+    await panel.waitFor({ state: 'hidden' })
+    await icon.click()
+    await panel.waitFor()
+    await page.locator('.wordmark').click()
+    await panel.waitFor({ state: 'hidden' })
   }
-  let phoneDialog = await orbitEditor(phone.page)
-  await phone.disconnect(true)
-  await phoneDialog.locator('[type="submit"]').click()
-  await phoneDialog.waitFor({ state: 'hidden' })
-  assert.equal(await phone.page.getByText('1 pending', { exact: true }).count(), 0)
-  for (const [before, after] of [
-    ['Synthetic ORBiT note', 'First offline ORBiT memo'],
-    ['First offline ORBiT memo', 'Latest offline ORBiT memo'],
-  ]) {
-    phoneDialog = await orbitEditor(phone.page)
-    assert.equal(await phoneDialog.locator('textarea').inputValue(), before)
-    await phoneDialog.locator('textarea').fill(after)
-    await phoneDialog.locator('[type="submit"]').click()
-    await phoneDialog.waitFor({ state: 'hidden' })
-    await phone.page.getByText('1 pending', { exact: true }).waitFor()
-  }
-  assert.equal((await read()).data.orbit.events[0].memo, 'Synthetic ORBiT note')
-  await phone.disconnect(false)
-  await phone.page.getByText('1 pending', { exact: true }).waitFor({ state: 'hidden' })
-  assert.equal((await read()).data.orbit.events[0].memo, 'Latest offline ORBiT memo')
-  await refresh(pc.page)
-  const pcDialog = await orbitEditor(pc.page)
-  assert.equal(await pcDialog.locator('textarea').inputValue(), 'Latest offline ORBiT memo')
-
-  await go(phone.page, '/tasks')
-  await phone.disconnect(true)
-  await phone.page.locator('.shredder-quick-add input').fill('Offline two-device task')
-  await phone.page.locator('.shredder-quick-add [type="submit"]').click()
-  await phone.page.getByText('1 pending', { exact: true }).waitFor()
-  await phone.page.locator('.shredder-quick-add input').filter({ visible: true }).evaluate(input => {
-    if (input.value) throw new Error('Quick Add must clear after saving locally')
+  const page = phone.page
+  page.setDefaultTimeout(9000)
+  const requests = []
+  await page.route('**/api/**/**', async route => {
+    requests.push(route.request().method())
+    await new Promise(resolve => setTimeout(resolve, 200))
+    return route.fallback()
   })
-  assert.equal((await read()).data.shredder.tasks.length, 0)
-  const provisionalRow = phone.page.locator('.shredder-row').filter({ hasText: 'Offline two-device task' })
-  await provisionalRow.waitFor()
-  assert.equal(await provisionalRow.getByRole('link').count(), 0)
-  await phone.disconnect(false)
-  await provisionalRow.getByRole('link', { name: 'Offline two-device task' }).waitFor()
-  await go(pc.page, '/tasks')
-  await pc.page.getByText('Offline two-device task', { exact: true }).waitFor()
-  assert.equal((await read()).data.shredder.tasks.length, 1)
-  const taskTitle = 'Offline two-device task'
-  const taskMemo = page => page.locator('[name="shredder-task-memo"]')
-  // Direct entry means the list route has never been visited by this document.
-  const taskPath = await phone.page.getByRole('link', { name: taskTitle }).getAttribute('href')
-  phone.blockTaskList(true)
-  await go(phone.page, taskPath)
-  await taskMemo(phone.page).waitFor()
+  const times = {}
+  async function measure(name, selector, condition, arg) {
+    const elapsed = await page.evaluate(async ({ selector, source, arg }) => {
+      const el = document.querySelector(selector)
+      if (!el || el.disabled) throw new Error('Not operable: ' + selector)
+      const observed = new Function('arg', 'return (' + source + ')(arg)')
+      const start = performance.now()
+      if (selector === '.rush-handle') el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+      else el.click()
+      while (!observed(arg)) {
+        if (performance.now() - start > 3000) throw new Error('Not reflected: ' + selector)
+        await new Promise(requestAnimationFrame)
+      }
+      return Math.round(performance.now() - start)
+    }, { selector, source: String(condition), arg })
+    ;(times[name] ??= []).push(elapsed)
+  }
+  for (let i = 0; i < 5; i++) {
+    await measure('language', '.language-control', lang => document.documentElement.lang === lang, i%2 ? 'ja' : 'en')
+    await measure('theme', '.language-control + button', theme => document.documentElement.dataset.theme === theme, i%2 ? 'light' : 'dark')
+  }
+  assert.equal(await pc.page.locator('html').getAttribute('lang'), 'ja')
+  assert.deepEqual(requests, [])
+  const list = p => p.locator('.rush-card-name').allTextContents()
+  async function add(name) {
+    await page.locator('.rush-add').click()
+    await page.locator('.rush-editor input[name=url]').fill('https://' + name + '.example.test')
+    await page.locator('.rush-editor input[name=name]').fill(name)
+    await measure('add', '.rush-editor [type=submit]', name =>
+      [...document.querySelectorAll('.rush-card-name')].some(e => e.textContent === name), name)
+  }
   await phone.disconnect(true)
-  for (const [before, after] of [
-    ['', 'First offline Shredder memo'],
-    ['First offline Shredder memo', 'Latest offline Shredder memo'],
-  ]) {
-    assert.equal(await taskMemo(phone.page).inputValue(), before)
-    await taskMemo(phone.page).fill(after)
-    await phone.page.getByRole('button', { name: 'Save', exact: true }).click()
-    await phone.page.getByText('1 pending', { exact: true }).waitFor()
-    assert.equal(new URL(phone.page.url()).pathname, taskPath)
-    await phone.page.waitForFunction(() => document.querySelector('.shredder-edit-form [type="submit"]')?.disabled)
+  for (let i=0; i<5; i++) await add('test' + i)
+  for (let i=0; i<5; i++) {
+    await page.locator('.rush-handle').last().click()
+    await page.locator('.rush-editor input[name=name]').fill('edited' + i)
+    await measure('edit', '.rush-editor [type=submit]', name =>
+      [...document.querySelectorAll('.rush-card-name')].at(-1)?.textContent === name, 'edited' + i)
+    await measure('reorder', '.rush-handle', id => document.querySelector('.rush-card').dataset.rushId === id, i%2 ? 'a' : 'b')
   }
-  assert.equal(await taskMemo(phone.page).inputValue(), 'Latest offline Shredder memo')
-  assert.equal((await read()).data.shredder.tasks[0].memo ?? '', '')
-  await phone.page.locator('select[name="status"]').selectOption('inProgress')
-  await phone.page.getByRole('button', { name: 'Save', exact: true }).click()
-  await phone.page.getByText('1 pending', { exact: true }).waitFor()
-  assert.equal(new URL(phone.page.url()).pathname, taskPath)
-  assert.equal(await phone.page.locator('select[name="status"]').inputValue(), 'inProgress')
-  assert.equal((await read()).data.shredder.tasks[0].status, 'open')
+  await page.locator('.rush-handle').last().click()
+  page.once('dialog', d => d.accept())
+  await page.locator('.rush-delete').click()
+  await page.locator('.rush-editor').waitFor({state:'hidden'})
+  const expected = ['Synthetic B','Synthetic A','test0','test1','test2','test3']
+  assert.deepEqual(await list(page), expected)
+  assert.equal((await read()).data.rush.length, 2)
   await phone.disconnect(false)
-  await phone.page.getByText('Sync up to date', { exact: true }).waitFor()
-  const savedTask = (await read()).data.shredder.tasks[0]
-  assert.equal(savedTask.memo, 'Latest offline Shredder memo')
-  assert.equal(savedTask.status, 'inProgress')
-  phone.blockTaskList(false)
+  await page.locator('[data-sync="ready"]').waitFor()
+  assert.deepEqual((await read()).data.rush.map(r => r.name), expected)
   await refresh(pc.page)
-  await pc.page.getByText(taskTitle, { exact: true }).click()
-  assert.equal(await taskMemo(pc.page).inputValue(), 'Latest offline Shredder memo')
-  await go(pc.page, '/tasks')
-  await go(phone.page, '/tasks')
-  for (const { page } of [pc, phone]) {
-    const source = await page.evaluate(async () => ({
-      preferences: localStorage.getItem('nectellar.preferences.v1'),
-      databases: typeof indexedDB.databases === 'function' ? (await indexedDB.databases()).map(info => info.name) : [],
-    }))
-    assert.equal(source.preferences, null)
-    assert.ok(!source.databases.includes('nectellar'))
+  await pc.page.getByText('test3',{exact:true}).waitFor()
+  assert.deepEqual(await list(pc.page), expected)
+  await go(page, '/orbit')
+  await page.locator('[data-sync="ready"]').waitFor()
+  requests.length = 0
+  await phone.disconnect(true)
+  for (let i=0; i<5; i++) {
+    await page.locator('.orbit-add').click()
+    await page.locator('.orbit-form [name=title]').fill('Local event ' + i)
+    await measure('orbit', '.orbit-form [type=submit]', n => document.querySelector('main').textContent.includes(n), 'Local event ' + i)
   }
-  await go(phone.page, '/')
+  assert.deepEqual(requests, [])
+  await phone.disconnect(false)
+  await go(page,'/tasks')
+  await page.locator('[data-sync="ready"]').waitFor()
+  requests.length = 0
+  await phone.disconnect(true)
+  for (let i=0; i<5; i++) {
+    await page.locator('.shredder-quick-add input').fill('Local task ' + i)
+    await measure('task', '.shredder-quick-add [type=submit]', n => document.querySelector('main').textContent.includes(n), 'Local task ' + i)
+  }
+  await phone.disconnect(false)
+  console.log('Local action to DOM update (ms)', times)
+  await page.waitForTimeout(2200)
+  const idle = requests.length
+  await page.waitForTimeout(5500)
+  assert.equal(requests.length, idle)
+  assert.ok(!requests.includes('POST'))
+  assert.equal((await read()).data.shredder.tasks.length, 0)
+  assert.equal((await read()).data.orbit.events.length, 0)
+  await go(page,'/tasks')
+  await page.getByText('Local task 4',{exact:true}).waitFor()
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark')
+  await go(page,'/')
+  await page.locator('[data-sync="ready"]').waitFor()
+  await add('onlineone')
+  await add('onlinetwo')
+  await page.locator('[data-sync="ready"]').waitFor()
+  assert.deepEqual((await read()).data.rush.map(r=>r.name), [...expected,'onlineone','onlinetwo'])
   const secondTab = await phone.context.newPage()
   await go(secondTab, '/tasks')
-  await secondTab.getByText('Offline two-device task', { exact: true }).waitFor()
-
-  phone.online(false)
-  await secondTab.locator('.shredder-quick-add input').fill('Owner A private queued task')
-  await secondTab.locator('.shredder-quick-add [type="submit"]').click()
-  await secondTab.getByText('1 pending', { exact: true }).waitFor()
-  await phone.page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await phone.page.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await phone.page.getByRole('link', { name: /^(Sign in with Google|Googleでログイン)$/ }).waitFor()
-  await secondTab.getByText('Offline two-device task', { exact: true }).waitFor({ state: 'hidden' })
-  await secondTab.getByText('1 pending', { exact: true }).waitFor({ state: 'hidden' })
-  phone.online(true)
-  const signOutStatus = await secondTab.evaluate(async account => {
-    const response = await fetch('/api/dev/auth/sync', { headers: { 'X-Nectellar-Sync-Owner': account } })
-    return response.status
-  }, owner)
-  assert.equal(signOutStatus, 401)
+  await secondTab.getByText('Local task 4', {exact:true}).waitFor()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.getByRole('link', { name: /^(Sign in with Google|Googleでログイン)$/ }).waitFor()
+  await secondTab.getByText('Local task 4', {exact:true}).waitFor({state:'hidden'})
   await secondTab.close()
-
   phone.signIn(secondOwner)
-  await go(phone.page, '/tasks')
-  await phone.page.getByText(/^(同期済み|Sync up to date)$/).waitFor()
-  assert.equal(await phone.page.getByText('Offline two-device task', { exact: true }).count(), 0)
-  assert.equal(await phone.page.getByText(/Owner A private queued task/).count(), 0)
-  assert.deepEqual((await read(null, secondOwner)).data.shredder.tasks, [])
-  assert.equal((await read()).data.shredder.tasks.length, 1)
+  await go(page,'/tasks')
+  await page.locator('[data-sync="ready"]').waitFor()
+  assert.equal(await page.locator('.shredder-row').count(),0)
+  assert.equal(await page.locator('html').getAttribute('lang'),'ja')
   phone.signIn(owner)
-  await refresh(phone.page)
-  await phone.page.getByRole('link', { name: 'Owner A private queued task', exact: true }).waitFor()
-  assert.equal((await read()).data.shredder.tasks.length, 2)
+  await go(page,'/tasks')
+  await page.getByText('Local task 4',{exact:true}).waitFor()
 
   const backupContext = await chrome.newContext()
   try {
@@ -306,7 +291,7 @@ try {
   } finally {
     await backupContext.close()
   }
-  console.log('Chrome ↔ iPhone WebKit: Rush order, language, ORBiT memo, complete network loss and repeated ORBiT/Shredder edits, session loss, local-data isolation, Settings logout, account switch, queue isolation and encrypted backup passed')
+  console.log('Rush-only sync, offline local writes, logout, owner isolation and backup passed')
 } finally {
   await Promise.all([chrome?.close(), safari?.close()])
   await db.close()
