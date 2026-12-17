@@ -120,7 +120,14 @@ button:disabled { cursor: default; }
 }
 
 .header-actions { position: relative; z-index: 1; grid-area: actions; min-width: 0; }
-.header-actions .round-control { padding-inline: .55rem; }
+.header-actions .round-control {
+  --control-size: 44px;
+  width: var(--control-size);
+  height: var(--control-size);
+  min-width: var(--control-size);
+  min-height: var(--control-size);
+  padding: 0;
+}
 
 .round-control {
   display: inline-flex;
@@ -355,6 +362,9 @@ button:disabled { cursor: default; }
 .rush-message { margin-bottom: .55rem; }
 
 .rush-card {
+  --handle-width: 44px;
+  --card-inset: .72rem;
+  --icon-size: 48px;
   position: relative;
   min-width: 0;
   border: 1px solid var(--line);
@@ -368,13 +378,25 @@ button:disabled { cursor: default; }
   gap: .45rem;
   align-content: start;
   min-height: 6.15rem;
-  padding: .72rem;
+  padding: var(--card-inset);
+  grid-template-columns: minmax(0, 1fr);
   border-radius: inherit;
 }
 
 a.rush-card-link:hover { background: var(--surface-soft); }
 .rush-card-icon { width: 2.25rem; height: 2.25rem; }
 .rush-card-icon img { width: 1.35rem; height: 1.35rem; object-fit: contain; }
+
+.rush-card-link .rush-card-icon {
+  /* Leave the entire handle clickable, even on narrow three-column grids. */
+  width: min(var(--icon-size), 100% + var(--card-inset) - var(--handle-width) - 2px);
+  height: auto;
+  aspect-ratio: 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: hidden;
+}
+.rush-card-link .rush-card-icon svg { width: 52%; height: 52%; }
+.rush-card-link .rush-card-icon img { width: 100%; height: 100%; border-radius: inherit; }
 
 .rush-card-name {
   font-size: .875rem;
@@ -388,7 +410,7 @@ a.rush-card-link:hover { background: var(--surface-soft); }
   top: 0;
   right: 0;
   display: grid;
-  width: 2.75rem;
+  width: var(--handle-width);
   height: 2.75rem;
   place-items: center;
   border-radius: .85rem;
@@ -485,6 +507,10 @@ a.rush-card-link:hover { background: var(--surface-soft); }
 .primary-control { background: var(--text); color: var(--canvas); }
 .primary-control:hover { opacity: .86; }
 
+@media (max-width: 374px) {
+  .rush-card { --handle-width: 36px; --card-inset: .5rem; }
+}
+
 @media (max-width: 22rem) {
   :root { --page-gutter: .75rem; }
   .summary-toggle { gap: .6rem; }
@@ -498,9 +524,6 @@ a.rush-card-link:hover { background: var(--surface-soft); }
     padding-right: max(12px, env(safe-area-inset-right));
   }
   .header-actions { gap: 3px; }
-  .header-actions .round-control { flex: 0 0 44px; min-width: 44px; padding-inline: 0; }
-  .header-actions .language-control { gap: 2px; }
-  .header-actions .language-control svg { width: 12px; height: 12px; flex: none; }
   .wordmark {
     min-width: 0;
     max-width: 100%;
@@ -518,9 +541,6 @@ a.rush-card-link:hover { background: var(--surface-soft); }
   }
   .header-actions:has(.sync-workspace-status):has([aria-controls="nectellar-search"]) .round-control {
     --control-size: clamp(36px, calc(12.5vw - 4px), 44px);
-    min-width: var(--control-size);
-    flex-basis: var(--control-size);
-    min-height: var(--control-size);
   }
 }
 
@@ -535,6 +555,7 @@ a.rush-card-link:hover { background: var(--surface-soft); }
   }
   .weather-readout { grid-area: weather; max-width: 11rem; }
   .summary-details { padding-inline: 1rem; }
+  .rush-card { --icon-size: 56px; }
   .rush-grid { gap: .85rem; }
 }
 

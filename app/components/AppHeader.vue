@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Globe2, Moon, Search, Settings, Sun, X } from '@lucide/vue'
+import { Moon, Search, Settings, Sun, X } from '@lucide/vue'
 
 const { preferences, save, saveError, t } = usePreferences()
 const taskQuery = useState('shredder-query', () => '')
@@ -51,7 +51,6 @@ function switchTheme() {
       <div class="header-actions">
         <SyncWorkspaceStatus v-if="syncWorkspace" />
         <button class="round-control language-control" type="button" :aria-label="t('changeLanguage')" @click="switchLanguage">
-          <Globe2 aria-hidden="true" />
           {{ preferences.language === 'ja' ? 'JP' : 'EN' }}
         </button>
         <button class="round-control" type="button" :aria-label="t(preferences.theme === 'light' ? 'darkMode' : 'lightMode')" @click="switchTheme">
