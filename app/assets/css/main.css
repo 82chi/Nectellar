@@ -388,10 +388,9 @@ a.rush-card-link:hover { background: var(--surface-soft); }
 .rush-card-icon img { width: 1.35rem; height: 1.35rem; object-fit: contain; }
 
 .rush-card-link .rush-card-icon {
-  /* Leave the entire handle clickable, even on narrow three-column grids. */
-  width: min(var(--icon-size), 100% + var(--card-inset) - var(--handle-width) - 2px);
-  height: auto;
-  aspect-ratio: 1;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  place-self: start;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   overflow: hidden;
 }
@@ -506,6 +505,10 @@ a.rush-card-link:hover { background: var(--surface-soft); }
 .text-control { border: 1px solid var(--line); }
 .primary-control { background: var(--text); color: var(--canvas); }
 .primary-control:hover { opacity: .86; }
+
+@media (max-width: 332px) {
+  .rush-card { --icon-size: 44px; }
+}
 
 @media (max-width: 374px) {
   .rush-card { --handle-width: 36px; --card-inset: .5rem; }
