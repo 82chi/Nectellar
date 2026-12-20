@@ -84,12 +84,12 @@ export function createSyncStore<T = SyncState>(owner: string, factory: IDBFactor
   }
 }
 
-export async function syncRequest<T>(owner: string, fetcher: typeof fetch, path: string, mutation?: SyncMutation): Promise<T> {
+export async function syncRequest<T>(owner: string, fetcher: typeof fetch, path: string, mutation?: SyncMutation, scope = 'rush-v2'): Promise<T> {
   const response = await fetcher(accountApi + '/sync' + path, {
     method: mutation ? 'POST' : 'GET',
     cache: 'no-store',
     credentials: 'same-origin',
-    headers: { 'X-Nectellar-Sync-Owner': owner, 'X-Nectellar-Sync-Scope': 'rush-v2', ...(mutation && { 'Content-Type': 'application/json' }) },
+    headers: { 'X-Nectellar-Sync-Owner': owner, 'X-Nectellar-Sync-Scope': scope, ...(mutation && { 'Content-Type': 'application/json' }) },
     body: mutation && JSON.stringify(mutation),
     signal: AbortSignal.timeout(15000),
   })

@@ -64,7 +64,8 @@ export async function handleAccountSync(event: H3Event, config: GoogleSessionCon
     throw createError({ statusCode: 403, statusMessage: 'Sync account changed' })
   }
   // A full-sync tab must not treat a Rush-only snapshot as its entire workspace.
-  if (getHeader(event, 'x-nectellar-sync-scope') !== 'rush-v2') {
+  const scope = getHeader(event, 'x-nectellar-sync-scope')
+  if (scope !== 'rush-v2' && scope !== 'records-v3') {
     throw createError({ statusCode: 426, statusMessage: 'Reload required' })
   }
   if (method === 'GET') {
@@ -72,6 +73,10 @@ export async function handleAccountSync(event: H3Event, config: GoogleSessionCon
     if (after !== undefined && !cursor(after)) return invalid()
     const result = await cloudRPC(config.connection, session.token, 'sync_read', { p_after: after ?? null }, profile)
     if (!record(result) || !record(result.data) || !record(result.revisions)) throw createError({ statusCode: 502 })
+    if (scope === 'records-v3') return {
+      owner: result.owner, cursor: result.cursor,
+      data: { orbit: result.data.orbit, shredder: result.data.shredder },
+    }
     return {
       owner: result.owner, cursor: result.cursor, revisions: { rush: result.revisions.rush },
       data: result.data.rush === undefined ? {} : { rush: result.data.rush },
@@ -87,7 +92,15 @@ export async function handleAccountSync(event: H3Event, config: GoogleSessionCon
   if (!/^\d+$/.test(bytes) || Number(bytes) > 1024 * 1024) {
     throw createError({ statusCode: 413, statusMessage: 'Sync request too large' })
   }
-  const mutation = parseSyncMutation(await readBody(event))
+  const body:unknown = await readBody(event)
+  if (scope === 'records-v3') {
+    if (!record(body) || !['orbit.record','task.record'].includes(String(body.operation))
+      || typeof body.requestId !== 'string' || !uuid.test(body.requestId) || !record(body.payload)
+      || typeof body.payload.id !== 'string' || !cursor(body.payload.revision)) return invalid()
+    return cloudRPC(config.connection, session.token, 'sync_write',
+      { p_operation:body.operation, p_request_id:body.requestId, p_payload:body.payload }, profile)
+  }
+  const mutation = parseSyncMutation(body)
   if (mutation.p_operation !== 'rush.replace') return invalid()
   return cloudRPC(config.connection, session.token, 'sync_write', mutation, profile)
 }

@@ -16,7 +16,7 @@ const menu = useTemplateRef('menu')
 const trigger = useTemplateRef('trigger')
 const online = ref(true)
 const mode = computed(() => {
-  if (status.value === 'denied' || pending.value.some(edit => edit.blocked)) return 'attention'
+  if (status.value === 'record-conflict' || status.value === 'denied' || pending.value.some(edit => edit.blocked)) return 'attention'
   if (pending.value.length) return 'pending'
   if (!online.value || status.value === 'offline') return 'offline'
   return status.value === 'ready' ? 'ready' : 'checking'
@@ -48,6 +48,7 @@ onBeforeUnmount(() => {
 })
 
 const label = computed(() => {
+  if(status.value==='record-conflict') return ja.value ? '予定・タスクの差分を端末に保持中' : 'Calendar or task differences kept on device'
   if (status.value === 'denied') {
     const message = ja.value ? '同期には再ログインが必要' : 'Sign in again to sync'
     if (!pending.value.length) return message
@@ -87,7 +88,7 @@ async function keepServer(edit: PendingMutation) {
       <span class="sr-only" role="status">{{ label }}</span>
     </summary>
     <div v-if="expanded" class="sync-panel">
-      <p class="font-semibold">Rush · {{ label }}</p>
+      <p class="font-semibold">{{ label }}</p>
       <button type="button" class="text-control" @click="retry++">{{ ja ? '再確認' : 'Check again' }}</button>
       <NuxtLink v-if="status === 'denied'" to="/auth/login">{{ ja ? 'ログイン' : 'Sign in' }}</NuxtLink>
       <p v-if="failed" role="alert">{{ ja ? '変更を保存できませんでした' : 'Could not save your choice' }}</p>

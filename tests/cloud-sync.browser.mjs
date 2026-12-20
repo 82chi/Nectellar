@@ -91,13 +91,14 @@ async function device(browser, options) {
     if (offline) return route.abort('internetdisconnected')
     if (!account) return route.fulfill({ status: 401, json: {} })
     if (route.request().headers()['x-nectellar-sync-owner'] !== account) return route.fulfill({ status: 403, json: {} })
-    assert.equal(route.request().headers()['x-nectellar-sync-scope'], 'rush-v2')
+    const scope=route.request().headers()['x-nectellar-sync-scope']; assert.ok(['rush-v2','records-v3'].includes(scope))
     const requestOwner = account
     try {
       const json = route.request().method() === 'POST'
         ? await write(route.request().postDataJSON(), requestOwner)
         : await read(new URL(route.request().url()).searchParams.get('after'), requestOwner)
-      if (json.data) json.data = json.data.rush ? { rush: json.data.rush } : {}
+      if(json.data && scope==='records-v3') json.data={orbit:json.data.orbit,shredder:json.data.shredder}
+      else if (json.data) json.data = json.data.rush ? { rush: json.data.rush } : {}
       return route.fulfill({ json })
     } catch (error) {
       if (error.code === 'PT409') return route.fulfill({ status: 409, json: {} })
@@ -239,10 +240,17 @@ try {
   const idle = requests.length
   await page.waitForTimeout(5500)
   assert.equal(requests.length, idle)
-  assert.ok(!requests.includes('POST'))
-  assert.equal((await read()).data.shredder.tasks.length, 0)
-  assert.equal((await read()).data.orbit.events.length, 0)
+  assert.ok(requests.includes('POST'))
+  assert.equal((await read()).data.shredder.tasks.length, 5)
+  assert.equal((await read()).data.orbit.events.length, 5)
+  await go(pc.page,'/tasks')
+  await pc.page.getByText('Local task 4',{exact:true}).waitFor()
+  await pc.page.locator('.shredder-quick-add input').fill('PC task')
+  await pc.page.locator('.shredder-quick-add [type="submit"]').click()
+  await pc.page.getByText('PC task',{exact:true}).waitFor()
+  await pc.page.waitForTimeout(1200)
   await go(page,'/tasks')
+  await page.getByText('PC task',{exact:true}).waitFor()
   await page.getByText('Local task 4',{exact:true}).waitFor()
   assert.equal(await page.locator('html').getAttribute('data-theme'),'dark')
   await go(page,'/')
@@ -251,6 +259,15 @@ try {
   await add('onlinetwo')
   await page.locator('[data-sync="ready"]').waitFor()
   assert.deepEqual((await read()).data.rush.map(r=>r.name), [...expected,'onlineone','onlinetwo'])
+  await go(pc.page,'/?heavyMellow=open')
+  await go(page,'/?heavyMellow=open')
+  await pc.page.locator('[data-sync="ready"]').waitFor()
+  await page.locator('[data-sync="ready"]').waitFor()
+  // Local language settings remain independent; compare the same language here.
+  await pc.page.locator('.language-control').click()
+  const subtitle = page.locator('.summary-subtitle')
+  await pc.page.waitForFunction(expected=>document.querySelector('.summary-subtitle')?.textContent?.trim()===expected,
+    (await subtitle.innerText()).trim())
   const secondTab = await phone.context.newPage()
   await go(secondTab, '/tasks')
   await secondTab.getByText('Local task 4', {exact:true}).waitFor()
@@ -291,7 +308,7 @@ try {
   } finally {
     await backupContext.close()
   }
-  console.log('Rush-only sync, offline local writes, logout, owner isolation and backup passed')
+  console.log('Rush and workspace sync, offline local writes, logout, owner isolation and backup passed')
 } finally {
   await Promise.all([chrome?.close(), safari?.close()])
   await db.close()

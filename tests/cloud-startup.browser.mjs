@@ -11,7 +11,7 @@ const parts = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numer
 const key = ['year','month','day'].map(type => parts.find(part => part.type === type).value).join('-')
 const at = key + 'T00:00:00.000Z'
 const event = { id:'fixture-event',title:'Startup Orbit fixture',startDate:key,endDate:key,allDay:true,startTime:null,endTime:null,color:'blue',memo:'',createdAt:at,updatedAt:at,revision:'1' }
-const task = { id:'fixture-task',title:'Startup Shredder fixture',memo:'initial',status:'open',due:null,starred:false,currentCompletionId:null,deletedAt:null,createdAt:at,updatedAt:at,revision:'1' }
+let task = { id:'fixture-task',title:'Startup Shredder fixture',memo:'initial',status:'open',due:null,starred:false,currentCompletionId:null,deletedAt:null,createdAt:at,updatedAt:at,revision:'1' }
 const cursor = 1
 const lastFixture = () => ({ owner,cursor:String(cursor),revisions:{orbit:'1',shredder:String(cursor),rush:'0',language:'0',theme:'0',weather:'0'},
   data:{ orbit:{events:[event]},shredder:{tasks:[task],history:[]},rush:[],language:'en',theme:null,weather:null } })
@@ -54,9 +54,15 @@ const bridge = createServer(async (request,response) => {
       if (url.pathname !== '/api/account/sync') return respond(response,404,{})
       if (request.method === 'POST') {
         test.sent++
-        return respond(response,422,{})
+        const chunks=[]
+        for await (const chunk of request) chunks.push(chunk)
+        const edit=JSON.parse(Buffer.concat(chunks).toString())
+        assert.equal(edit.operation,'task.record')
+        task=edit.payload.value.task
+        return respond(response,200,{revision:'2'})
       }
-      return respond(response,200,{...lastFixture(),data:{rush:[]}})
+      return respond(response,200,request.headers['x-nectellar-sync-scope']==='records-v3'
+        ? lastFixture() : {...lastFixture(),data:{rush:[]}})
     }
     if (request.method !== 'GET') return respond(response,405,{})
     const headers=upstream.protocol==='https:'?{'x-vercel-trusted-oidc-idp-token':token}:{}
@@ -109,11 +115,11 @@ async function memo(page,text) {
   const start=performance.now()
   while(performance.now()-start<3000){
     const saved=await page.evaluate(id=>new Promise((resolve,reject)=>{
-      const db=indexedDB.open('nectellar-device-v2-'+id)
+      const db=indexedDB.open('nectellar-cloud-v1-'+id)
       db.onerror=()=>reject(db.error)
       db.onsuccess=()=>{
-        const read=db.result.transaction('shredderTasks').objectStore('shredderTasks').get('fixture-task')
-        read.onsuccess=()=>{db.result.close();resolve(read.result?.memo)}
+        const read=db.result.transaction('state').objectStore('state').get('records-v3')
+        read.onsuccess=()=>{db.result.close();resolve(read.result?.local?.['task:fixture-task']?.task?.memo)}
         read.onerror=()=>reject(read.error)
       }
     }),owner)
@@ -179,7 +185,7 @@ try {
   await phone.context.setOffline(false)
   await page.evaluate(()=>window.dispatchEvent(new Event('online')))
   await page.locator('[data-sync=ready]').waitFor({timeout:20000})
-  assert.equal(phone.sent(),0)
+  assert.ok(phone.sent() >= 1)
   await go(page,'/tasks/fixture-task')
   assert.equal(await page.locator('[name="shredder-task-memo"]').inputValue(),'last offline edit')
   assert.deepEqual(await pending(page),archived)

@@ -4,6 +4,10 @@ import type { OrbitEvent, ShredderTask } from './models'
 import type { Preferences } from './preferences'
 import { createSyncStore, SyncRequestError } from './sync'
 import type { SyncData, SyncState } from './sync'
+import { createRecordWorkspace, indexRecords } from './workspace-records'
+import type { ServerRecord } from './workspace-records'
+import type { WorkspaceRecord } from './workspace-reconcile'
+import { syncRequest } from './sync'
 import { createRushSync } from './rush-sync'
 
 type Database = Pick<ReturnType<typeof createNectellarDatabase>, 'readAll' | 'readTaskSnapshot' | 'mutateRecord' | 'mutateTask' | 'mutateRushEntries'>
@@ -70,21 +74,73 @@ export function makeSyncWorkspace(owner: string, changed: (state: SyncState) => 
   function check() {
     if (disconnected) throw new SyncRequestError(401)
   }
-  async function device() {
-    const { local } = await ready
-    check()
-    return local
+  function unpack(data?: Partial<SyncData>) {
+    return { events: data?.orbit?.events.map(({revision, ...row}) => row) ?? [],
+      tasks: data?.shredder?.tasks.map(({revision, ...row}) => row) ?? [], history:data?.shredder?.history ?? [] }
   }
+  const records = createRecordWorkspace(owner,indexedDB,async () => {
+    const {local} = await ready
+    const tasks = await local.readTaskSnapshot()
+    const events = (await local.readAll('orbitEvents')).map(row => {
+      const {revision:_, ...event} = row as OrbitEvent & {revision?:string}
+      return event
+    })
+    return {local:{events,...tasks},baseline:unpack((await legacy).snapshot?.data)}
+  },{
+    async read() {
+      const result = await syncRequest<{owner:string;data:SyncData}>(owner,fetch,'',undefined,'records-v3')
+      if (result.owner!==owner || !result.data.orbit || !result.data.shredder) throw new Error('Incomplete workspace snapshot')
+      const indexed = indexRecords(unpack(result.data))
+      const remote:Record<string,ServerRecord> = {}
+      for(const [kind,rows] of [['orbit',result.data.orbit.events],['task',result.data.shredder.tasks]] as const){
+        for(const row of rows){const key=kind+':'+row.id;remote[key]={value:indexed[key]!,revision:row.revision}}
+      }
+      return remote
+    },
+    async put(key,revision,value,requestId) {
+      const i=key.indexOf(':')
+      await syncRequest(owner,fetch,'',{operation:key.slice(0,i)+'.record',requestId,
+        payload:{id:key.slice(i+1),revision,value}},'records-v3')
+    },
+  })
   const database: Database = {
     async readAll<Name extends keyof StoreRecords>(name: Name) {
-      if (name !== 'rushEntries') return (await device()).readAll(name)
+      if (name !== 'rushEntries') {
+        const rows=await records.list()
+        return ({orbitEvents:rows.events,shredderTasks:rows.tasks,shredderHistory:rows.history}[name as Exclude<Name,'rushEntries'>]) as StoreRecords[Name][]
+      }
       const entries = await rush.list()
       check()
       return entries as StoreRecords[Name][]
     },
-    async readTaskSnapshot() { return (await device()).readTaskSnapshot() },
-    async mutateRecord(...args) { return (await device()).mutateRecord(...args) },
-    async mutateTask(...args) { return (await device()).mutateTask(...args) },
+    async readTaskSnapshot() { const {tasks,history}=await records.list();return {tasks,history} },
+    async mutateRecord(name,id,mutate) {
+      if(name!=='orbitEvents') throw new Error('Unsupported record')
+      await records.mutate(rows=>{
+        const row=rows['orbit:'+id]
+        const changes:Record<string,WorkspaceRecord|null>={}
+        for(const action of mutate((row?.kind==='orbit'?row.event:undefined) as never)){
+          if(action.kind==='delete') changes['orbit:'+action.id]=null
+          else {
+            const event=action.record as OrbitEvent
+            if(action.kind==='add' && rows['orbit:'+event.id]) throw new Error('Duplicate event')
+            changes['orbit:'+event.id]={kind:'orbit',event}
+          }
+        }
+        return changes
+      })
+      requestSync()
+    },
+    async mutateTask(id,mutate) {
+      await records.mutate(rows=>{
+        const row=rows['task:'+id]
+        const current=row?.kind==='task'?row:undefined
+        const history=current?.history??[]
+        const edit=mutate(current?.task,history.find(h=>h.id===current?.task.currentCompletionId))
+        return {['task:'+id]:{kind:'task',task:edit.task,history:edit.addHistory?[...history,edit.addHistory]:history.filter(h=>h.id!==edit.deleteHistory)}}
+      })
+      requestSync()
+    },
     async mutateRushEntries(mutate) {
       check()
       const committed = await rush.mutate(mutate)
@@ -96,8 +152,8 @@ export function makeSyncWorkspace(owner: string, changed: (state: SyncState) => 
   return {
     database,
     defaults: async () => cloudPreferences((await ready).data, { language: 'ja', theme: 'light', weatherMode: 'manual', weatherLocation: null }),
-    disconnect() { disconnected = true; rush.disconnect() },
-    synchronize: rush.synchronize, readState: rush.read, resolve: rush.resolve,
+    disconnect() { disconnected = true; rush.disconnect(); records.disconnect() },
+    async synchronize() { const [, conflicts] = await Promise.all([rush.synchronize(), records.sync()]); return conflicts }, readState: rush.read, resolve: rush.resolve,
   }
 }
 

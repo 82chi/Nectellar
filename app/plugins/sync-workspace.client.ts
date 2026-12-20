@@ -99,12 +99,13 @@ export default defineNuxtPlugin(nuxt => {
       if (!workspace) attach(id)
       rememberSyncOwner(id)
       const current = workspace!
-      await current.synchronize()
+      const conflicts = await current.synchronize()
       const local = await current.readState()
       if (workspace !== current || suspended.value) return
       state.value = local
       rushEpoch.value++
-      status.value = 'ready'
+      epoch.value++
+      status.value = conflicts.length ? 'record-conflict' : 'ready'
       backoff = 2000
     } catch (error) {
       if (ticket !== generation || suspended.value) return

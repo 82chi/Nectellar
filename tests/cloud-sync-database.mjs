@@ -46,6 +46,29 @@ test('full sync on a disposable PostgreSQL database', async () => {
     await assert.rejects(read(outsider), code('PT403'))
     await assert.rejects(write(outsider, 'preference.theme', { revision: '0', value: 'dark' }), code('PT403'))
     await assert.rejects(call(a, 'insert into nectellar_private.sync_members values ($1)', [outsider]), code('42501'))
+    {
+    await db.exec(await readFile(new URL('../docs/hosted-sync-api.review.sql',import.meta.url),'utf8'))
+    const recordOwner = randomUUID()
+    await db.query('insert into auth.users values ($1)',[recordOwner])
+    await db.query('insert into nectellar_private.sync_members(owner_id) values ($1)',[recordOwner])
+    const at='2026-12-18T00:00:00.000Z'
+    const localTask={id:'phone-task',title:'fixture',memo:'line1\nline2',status:'completed',starred:true,
+      due:null,currentCompletionId:'completed-on-phone',createdAt:at,updatedAt:at,deletedAt:null}
+    const completion={taskId:localTask.id,id:localTask.currentCompletionId,kind:'completed',from:'open',occurredAt:at,title:localTask.title,starred:true}
+    const taskPayload={id:localTask.id,revision:'0',value:{kind:'task',task:localTask,history:[completion]}}
+    const requestId=randomUUID()
+    const taskSQL='select nectellar_sync_api.sync_write($1,$2,$3) as value'
+    await assert.rejects(call(null,taskSQL,['task.record',requestId,JSON.stringify(taskPayload)],{anon:true}),code('42501'))
+    await assert.rejects(call(outsider,taskSQL,['task.record',requestId,JSON.stringify(taskPayload)]),code('PT403'))
+    assert.deepEqual(await call(recordOwner,taskSQL,['task.record',requestId,JSON.stringify(taskPayload)]),{revision:'1'})
+    assert.deepEqual(await write(recordOwner,'task.record',taskPayload,requestId),{revision:'1'})
+    await assert.rejects(write(recordOwner,'task.record',taskPayload),code('PT409'))
+    const imported=(await read(recordOwner)).data.shredder
+    assert.equal(imported.tasks[0].currentCompletionId,completion.id)
+    assert.equal(imported.tasks[0].memo,localTask.memo)
+    assert.equal(imported.history.length,1)
+    assert.equal((await read(b)).data.shredder.tasks.length,0)
+    }
     const empty = await read(a)
     assert.equal(empty.cursor, '0')
     assert.deepEqual(empty.data, {
@@ -145,7 +168,6 @@ test('full sync on a disposable PostgreSQL database', async () => {
     await assert.rejects(seed(b, exportId, backup, { theme: 'light' }), code('PT409'))
     await assert.rejects(seed(b, randomUUID(), backup, preferences), code('PT409'))
 
-    await db.exec(await readFile(new URL('../docs/hosted-sync-api.review.sql', import.meta.url), 'utf8'))
     const exposed = await db.query(`select proname, prosecdef from pg_proc
       where pronamespace='nectellar_sync_api'::regnamespace order by proname`)
     assert.deepEqual(exposed.rows, [
