@@ -1,4 +1,5 @@
 const ja = {
+  page: '{total}ページ中{page}ページ',
   url: 'URL', name: '表示名', icon: 'アイコンのURL（任意）', description: '説明（任意）',
   edit: '登録内容を編集', remove: '削除', confirmRemove: 'このアプリをRushから削除しますか？',
   cancel: 'キャンセル', save: '保存', preview: 'プレビュー', fetching: '名称とアイコンを取得中…',
@@ -14,6 +15,7 @@ const ja = {
 } as const
 export type RushLabel = keyof typeof ja
 const en = {
+  page: 'Page {page} of {total}',
   url: 'URL', name: 'Display name', icon: 'Icon URL (optional)', description: 'Description (optional)',
   edit: 'Edit app', remove: 'Delete', confirmRemove: 'Remove this app from Rush?',
   cancel: 'Cancel', save: 'Save', preview: 'Preview', fetching: 'Getting the name and icon…',

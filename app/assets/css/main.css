@@ -570,3 +570,125 @@ a.rush-card-link:hover { background: var(--surface-soft); }
 @media (prefers-reduced-motion: reduce) {
   .summary-chevron, .summary-expansion { transition: none; }
 }
+
+/* The desktop grid and the mobile search results keep their regular flow. */
+@media (max-width: 639px) {
+  #__nuxt:has(.rush-pager-grid) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: clip;
+  }
+
+  .home:has(.rush-pager-grid) {
+    gap: clamp(.55rem, 2vh, 1rem);
+    padding-block: .4rem max(.25rem, env(safe-area-inset-bottom));
+  }
+
+  .rush-pager-grid {
+    --rush-row: clamp(68px, 12.8dvh, 106px);
+    grid-template-rows: repeat(3, var(--rush-row));
+    gap: .5rem;
+    touch-action: pan-y;
+    overscroll-behavior-inline: contain;
+  }
+
+  .rush-pager-grid .rush-card-link {
+    height: 100%;
+    min-height: 0;
+    padding-block: clamp(5px, 1dvh, 10px);
+    gap: clamp(3px, .6dvh, 6px);
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+  .rush-pager-grid .rush-card-icon {
+    width: min(var(--icon-size), 5.6dvh);
+    height: min(var(--icon-size), 5.6dvh);
+  }
+  .rush-pager-grid .rush-card-name {
+    font-size: clamp(12px, 1.7dvh, 14px);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .rush-pager-grid .rush-card-summary { display: none; }
+  .home:has(.rush-pager-grid) .summary-detail li:nth-child(n+3) { display: none; }
+  .home:has(.rush-pager-grid) .summary-detail .orbit-agenda-row { padding-block: .2rem; min-height: 0; }
+  .home:has(.rush-pager-grid) .summary-detail .orbit-agenda-content > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .home:has(.rush-pager-grid) .summary-detail .shredder-summary-title span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .home:has(.rush-pager-grid) .summary-detail li { min-width: 0; }
+  .home:has(.rush-pager-grid) .summary-detail .shredder-due { display: none; }
+  .rush-pager-grid .rush-empty { grid-row: 1 / span 2; }
+
+  .rush-pages {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    padding-top: .2rem;
+  }
+
+  .rush-pages button {
+    display: grid;
+    width: 24px;
+    height: 28px;
+    place-items: center;
+    border-radius: 50%;
+  }
+
+  .rush-pages button::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--subtle);
+    opacity: .55;
+  }
+
+  .rush-pages button[aria-current="page"]::after {
+    background: var(--text);
+    opacity: 1;
+  }
+
+  .rush-insert { outline: 2px solid var(--focus); outline-offset: -2px; }
+}
+
+@media (max-width: 639px) and (max-height: 740px) {
+  #__nuxt:has(.rush-pager-grid) .header-content { padding-block: .35rem; row-gap: .3rem; }
+  .home:has(.rush-pager-grid) .summary-toggle { padding: .55rem .65rem; }
+  .home:has(.rush-pager-grid) .summary-details { padding: 0 .6rem .5rem; }
+  .home:has(.rush-pager-grid) .summary-detail li:nth-child(n+2) { display: none; }
+  .home:has(.rush-pager-grid) .summary-detail .orbit-agenda-content > span { display: none; }
+  .home:has(.rush-pager-grid) .rush-heading { margin-bottom: .45rem; }
+  .rush-pager-grid .rush-card-link { padding: 5px .5rem; gap: 3px; }
+}
+
+@media (max-width: 639px) and (max-height: 650px) {
+  .home:has(.rush-pager-grid) .summary-detail ul { display: none; }
+  .home:has(.rush-pager-grid) .summary-subtitle { margin-top: .15rem; }
+}
+
+@media (max-width: 639px) and (max-height: 550px) {
+  .home:has(.rush-pager-grid) .summary-detail p { display: none; }
+  .home:has(.rush-pager-grid) .summary-toggle { padding-block: .35rem; }
+  .home:has(.rush-pager-grid) .summary-details { padding-bottom: .35rem; }
+  .home:has(.rush-pager-grid) .rush-heading { margin-bottom: .3rem; }
+  .rush-pager-grid .rush-card-name { line-height: 1.16; }
+}
+
+.rush-drag-label {
+  position: fixed;
+  z-index: 30;
+  transform: translate(-50%, calc(-100% - .65rem));
+  pointer-events: none;
+  max-width: 44vw;
+  padding: .4rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: .8rem;
+}
