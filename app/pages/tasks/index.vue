@@ -15,6 +15,7 @@ const { t } = useShredderText()
 const query = useState('shredder-query', () => '')
 const visible = computed(() => taskRows(store.data.value.tasks, store.data.value.history, query.value, store.now.value))
 const busy = ref(false)
+useUpdateGuard(busy)
 const error = ref<TaskNotice | null>(null)
 const dockSpace = ref(94)
 

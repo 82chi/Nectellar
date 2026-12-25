@@ -13,6 +13,7 @@ const entry = useTemplateRef('entry')
 const error = ref<TaskNotice | null>(null)
 const saving = ref(false)
 const drafts = reactive(new Map<string, { expected: ShredderTask; memo: string }>())
+useUpdateGuard(computed(() => saving.value || drafts.size > 0 || !!newTitle.value))
 const current = computed(() => tasks.data.value.tasks.find(task => task.id === selected.value && !task.deletedAt))
 const rows = computed(() => {
   const active = tasks.active.value

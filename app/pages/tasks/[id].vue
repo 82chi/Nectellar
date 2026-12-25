@@ -20,6 +20,7 @@ const initial = ref('')
 const busy = ref(false)
 const error = ref<TaskNotice | null>(null)
 const dirty = computed(() => Boolean(original.value) && initial.value !== JSON.stringify(draft))
+useUpdateGuard(computed(() => dirty.value || busy.value))
 let finished = false
 
 useHead(() => ({ title: t('detail') + ' · Nectellar' }))

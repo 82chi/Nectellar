@@ -1,3 +1,4 @@
+import { writeOfflineAssets } from './scripts/offline-assets.mjs'
 import tailwindcss from '@tailwindcss/vite'
 
 const { process: { env } } = globalThis as typeof globalThis & {
@@ -18,11 +19,15 @@ export default defineNuxtConfig({
     public: { accountEnabled: false, syncWorkspace: false },
   },
   hooks: {
+    'nitro:build:public-assets': writeOfflineAssets,
     'nitro:config'(config) {
       if (!config.dev) config.ignore = [...(config.ignore ?? []), '**/api/dev/**']
     },
   },
-  routeRules: { '/backup': { headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } } },
+  routeRules: {
+    '/offline-workspace.js': { headers: { 'Cache-Control': 'no-cache, must-revalidate' } },
+    '/offline-assets.json': { headers: { 'Cache-Control': 'no-store' } },
+    '/backup': { headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } } },
   devtools: { enabled: false },
   devServer: { host: '127.0.0.1' },
   css: ['~/assets/css/main.css', '~/assets/css/orbit.css', '~/assets/css/shredder.css', '~/assets/css/auth-preview.css'],
@@ -36,6 +41,7 @@ export default defineNuxtConfig({
       title: 'Nectellar',
       titleTemplate: '%s',
       meta: [
+        { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
       ],
     },

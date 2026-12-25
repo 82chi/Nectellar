@@ -60,11 +60,15 @@ for (const engine of [webkit, chromium]) {
   }
   async function drag(id,dir,target) {
     const h=await box('[data-rush-id="'+id+'"] .rush-handle')
-    const r=await box('.rush-grid')
+    const r=await box('.rush-page-window')
     const current=await dots.evaluateAll(btn=>btn.findIndex(b=>b.getAttribute('aria-current')==='page'))
     await send('Start',h.x,h.y)
     await page.locator('.rush-drag-label').waitFor()
-    await send('Move',dir<0?r.left+21:r.left+r.width-21,r.top+25)
+    const edge = dir<0?r.left+49:r.left+r.width-49
+    assert.ok(await page.locator(dir<0?'.can-go-left':'.can-go-right').count())
+    await send('Move',edge,r.top+25)
+    await page.waitForTimeout(120)
+    await active(current)
     await active(current+dir)
     await page.waitForTimeout(550)
     await active(current+dir)
@@ -130,6 +134,8 @@ for (const engine of [webkit, chromium]) {
     assert.equal(await cards.count(),9)
     await seed(19)
     assert.equal(await dots.count(),3)
+    await drag(1,1,'cancel')
+    assert.deepEqual(await ids(),[1,2,3,4,5,6,7,8,9])
     await pick(2)
     assert.deepEqual(await ids(),[19])
     await pick(0)

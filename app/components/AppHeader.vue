@@ -73,6 +73,7 @@ function switchTheme() {
         <button class="round-control" type="button" :aria-label="t('settings')" aria-haspopup="dialog" @click="settings?.show()">
           <Settings aria-hidden="true" />
         </button>
+        <AppUpdate />
       </div>
 
       <WeatherReadout :place="weather.place.value" :current="weather.current.value" />

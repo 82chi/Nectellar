@@ -692,3 +692,44 @@ a.rush-card-link:hover { background: var(--surface-soft); }
   text-overflow: ellipsis;
   font-size: .8rem;
 }
+
+.rush-page-window { position: relative; overflow: clip; overflow-clip-margin: 6px; }
+.rush-page-window.can-go-left::before, .rush-page-window.can-go-right::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: 54px;
+  border-radius: 1rem;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(to right, color-mix(in srgb, var(--text) 12%, transparent), transparent);
+}
+.rush-page-window.can-go-left::before { left: 0; }
+.rush-page-window.can-go-right::after { right: 0; transform: scaleX(-1); }
+
+.app-update { display: flex; }
+.app-update-status {
+  position: absolute;
+  top: calc(100% + .5rem);
+  right: 0;
+  max-width: min(17rem, 90vw);
+  padding: .6rem .8rem;
+  border-radius: .75rem;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
+  font-size: .82rem;
+}
+.app-update-status[data-update="failed"] { color: var(--error); }
+@media (max-width: 480px) {
+  .header-actions:has(.app-update) { gap: 3px; }
+  .header-actions:has(.app-update) .round-control { --control-size: clamp(32px, calc(12vw - 5px), 44px); }
+  .header-content:has(.app-update) .wordmark { font-size: clamp(17px, 5.5vw, 1.6rem); gap: 3px; }
+  .header-content:has(.app-update) .wordmark span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .header-actions:has(.app-update):has([aria-controls="nectellar-search"]) .round-control {
+    --control-size: clamp(29px, calc(10vw - 3px), 44px);
+  }
+  .header-content:has(.app-update):has([aria-controls="nectellar-search"]) .wordmark {
+    font-size: clamp(15px, 5vw, 1.5rem);
+  }
+}

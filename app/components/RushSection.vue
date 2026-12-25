@@ -23,6 +23,7 @@ const searchButton = useTemplateRef('searchButton')
 const searchInput = useTemplateRef('searchInput')
 const busy = ref(false)
 const dragging = ref(false)
+useUpdateGuard(computed(() => busy.value || dragging.value))
 const editor = shallowRef<{ entry?: RushEntry } | null>(null)
 const error = ref<RushLabel | null>(null)
 const announcement = ref('')
@@ -52,18 +53,19 @@ let edge: number | undefined
 let edgeDirection = 0
 let edgeLatched = false
 
-function showPage(index: number) {
+function showPage(index: number, animate = true) {
   const next = Math.max(0, Math.min(pageCount.value - 1, index))
   if (next === page.value) return
   const direction = next > page.value ? 1 : -1
   page.value = next
-  if (dragging.value || !paged.value || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!animate || !paged.value || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   void nextTick(() => {
     const element = grid.value
     if (!element) return
     element.getAnimations().forEach(animation => animation.cancel())
-    element.animate([{ transform: 'translateX(' + direction * 22 + 'px)', opacity: .7 },
-      { transform: 'translateX(0)', opacity: 1 }], { duration: 140, easing: 'ease-out' })
+    const distance = dragging.value ? element.clientWidth : 22
+    element.animate([{ transform: 'translateX(' + direction * distance + 'px)' },
+      { transform: 'translateX(0)' }], { duration: 150, easing: 'ease-out' })
   })
 }
 
@@ -83,7 +85,8 @@ function endGesture(restore = false) {
   window.clearTimeout(edge)
   edgeDirection = 0
   edgeLatched = false
-  if (restore && dragging.value && current) showPage(current.page)
+  if (dragging.value) grid.value?.getAnimations().forEach(animation => animation.cancel())
+  if (restore && dragging.value && current) showPage(current.page, false)
   if (dragging.value || current?.horizontal) blockUntil = performance.now() + 350
   dragging.value = false
   insertion.value = undefined
@@ -105,6 +108,7 @@ function beginGesture(event: PointerEvent) {
   if (gesture && !event.isPrimary) return cancelGesture()
   if (!paged.value || !event.isPrimary || event.button !== 0 || gesture || busy.value) return
   if (event.clientX < 16 || event.clientX > window.innerWidth - 16) return
+  grid.value?.getAnimations().forEach(animation => animation.cancel())
   const target = event.target as Element
   const handle = target.closest('.rush-handle')
   const id = handle?.closest<HTMLElement>('.rush-card')?.dataset.rushId
@@ -125,8 +129,15 @@ function beginGesture(event: PointerEvent) {
 }
 
 function cardAt(x: number, y: number) {
-  const target = document.elementFromPoint(x, y)?.closest<HTMLElement>('.rush-card')
-  return target && grid.value?.contains(target) ? target.dataset.rushId : undefined
+  const element = grid.value
+  if (!element) return
+  // Keep the insertion target aligned to the final slot during a page slide.
+  const bounds = element.parentElement!.getBoundingClientRect()
+  const dx = element.getBoundingClientRect().left - bounds.left
+  for (const card of element.querySelectorAll<HTMLElement>('.rush-card')) {
+    const rect = card.getBoundingClientRect()
+    if (x >= rect.left - dx && x <= rect.right - dx && y >= rect.top && y <= rect.bottom) return card.dataset.rushId
+  }
 }
 
 function moveGesture(event: PointerEvent) {
@@ -154,10 +165,10 @@ function moveGesture(event: PointerEvent) {
   }
   if (ghost.value) ghost.value = { ...ghost.value, x, y }
   insertion.value = cardAt(x, y)
-  const box = grid.value?.getBoundingClientRect()
+  const box = grid.value?.parentElement?.getBoundingClientRect()
   if (!box) return
   const inset = 6
-  const zone = 36
+  const zone = 54
   const direction = y < box.top || y > box.bottom ? 0
     : x >= box.left + inset && x <= box.left + zone ? -1
     : x <= box.right - inset && x >= box.right - zone ? 1 : 0
@@ -172,13 +183,14 @@ function moveGesture(event: PointerEvent) {
     showPage(page.value + direction)
     insertion.value = undefined
     void nextTick(() => { if (ghost.value) insertion.value = cardAt(ghost.value.x, ghost.value.y) })
-  }, 500)
+  }, 225)
 }
 
 function finishGesture(event: PointerEvent) {
   const current = gesture
   if (!current || current.pointer !== event.pointerId) return
   if (dragging.value && current.id) {
+    grid.value?.getAnimations().forEach(animation => animation.cancel())
     const target = cardAt(event.clientX, event.clientY)
     const slot = target ? current.before.indexOf(target) : -1
     if (slot < 0) {
@@ -435,17 +447,19 @@ onBeforeUnmount(() => {
       </div>
       <p v-if="error" class="form-error rush-message" role="alert">{{ label(error) }}</p>
       <span class="sr-only" role="status">{{ announcement }}</span>
-      <ul ref="grid" class="rush-grid" :class="{ 'rush-pager-grid': paged }" aria-label="Rush"
-        @pointerdown="beginGesture" @lostpointercapture="lostCapture" :aria-busy="status === 'loading'">
-        <RushCard v-for="entry in cards" :key="entry.id" :entry="entry" :class="{ 'rush-insert': insertion === entry.id }" :reorder="canReorder" :locked="busy"
-          @manage="manage(entry)" @key-move="keyMove($event, entry.id)" @launch="launch" />
-        <li v-if="status !== 'ready' || !visibleEntries.length" class="rush-empty">
-          <p v-if="status === 'loading'" role="status">{{ t('rushLoading') }}</p>
-          <p v-else-if="status === 'error'" role="alert">{{ t('rushError') }}</p>
-          <p v-else-if="!entries.length" role="status">{{ t('rushEmpty') }}</p>
-          <p v-else role="status">{{ t('rushNoResults') }}</p>
-        </li>
-      </ul>
+      <div :class="{ 'rush-page-window': paged, 'can-go-left': dragging && page > 0, 'can-go-right': dragging && page + 1 < pageCount }">
+        <ul ref="grid" class="rush-grid" :class="{ 'rush-pager-grid': paged }" aria-label="Rush"
+          @pointerdown="beginGesture" @lostpointercapture="lostCapture" :aria-busy="status === 'loading'">
+          <RushCard v-for="entry in cards" :key="entry.id" :entry="entry" :class="{ 'rush-insert': insertion === entry.id }" :reorder="canReorder" :locked="busy"
+            @manage="manage(entry)" @key-move="keyMove($event, entry.id)" @launch="launch" />
+          <li v-if="status !== 'ready' || !visibleEntries.length" class="rush-empty">
+            <p v-if="status === 'loading'" role="status">{{ t('rushLoading') }}</p>
+            <p v-else-if="status === 'error'" role="alert">{{ t('rushError') }}</p>
+            <p v-else-if="!entries.length" role="status">{{ t('rushEmpty') }}</p>
+            <p v-else role="status">{{ t('rushNoResults') }}</p>
+          </li>
+        </ul>
+      </div>
       <nav v-if="paged && pageCount > 1" class="rush-pages" aria-label="Rush">
         <button v-for="n in pageCount" :key="n" type="button" :aria-current="page === n - 1 ? 'page' : undefined"
           :aria-label="label('page').replace('{page}', String(n)).replace('{total}', String(pageCount))"
