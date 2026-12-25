@@ -7,7 +7,7 @@ import type { OrbitInput, OrbitInputIssue } from '../data/orbit'
 import type { OrbitMessage } from '../i18n/orbit'
 import { isDateKey, monthStart } from '../utils/orbit-dates'
 
-const props = defineProps<{ event?: OrbitEvent; date: string; today: string }>()
+const props = defineProps<{ event?: OrbitEvent; slot?: Pick<OrbitInput, 'startDate' | 'endDate' | 'startTime' | 'endTime'>; date: string; today: string }>()
 const emit = defineEmits<{ close: []; saved: []; conflict: [] }>()
 const { t, format, time } = useOrbitText()
 const dialog = useTemplateRef('eventDialog')
@@ -20,6 +20,7 @@ const initial: OrbitInput = props.event ? {
 } : {
   title: '', startDate: props.date, endDate: props.date, allDay: true,
   startTime: null, endTime: null, color: 'blue', memo: '',
+  ...(props.slot && { ...props.slot, allDay: false }),
 }
 const draft = reactive({
   ...initial, startTime: initial.startTime ?? '', endTime: initial.endTime ?? '',

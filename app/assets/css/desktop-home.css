@@ -1,0 +1,120 @@
+/* Desktop Home only. The existing mobile grid and detail pages keep their own layouts. */
+body:has(.desktop-home) .header-content,
+.home.desktop-home {
+  max-width: 112rem;
+  padding-inline: clamp(1rem, 2vw, 2.25rem);
+}
+body:has(.desktop-home) .header-content { padding-block: .55rem; }
+.home.desktop-home { padding-block: 0 1rem; gap: .7rem; }
+.desktop-home .rush-section { position: relative; z-index: 2; }
+.desktop-launcher, .desktop-launches, .desktop-launcher a, .desktop-launcher button,
+.desk-toolbar, .desk-controls, .desk-toolbar h2, .desk-due, .desk-add {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+.desktop-launcher { border-bottom: 1px solid var(--input-line); padding-block: .5rem; gap: 1rem; }
+.desktop-launcher .rush-heading-label { padding-right: 1rem; border-right: 1px solid var(--input-line); }
+.desktop-launcher .rush-heading-label .section-name { font-size: 1.45rem; }
+.desktop-launches { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; gap: .8rem; }
+.desktop-launches a, .desktop-launcher button { flex: none; white-space: nowrap; padding: .35rem .45rem; border-radius: .55rem; }
+.desktop-launches a:hover, .desktop-launcher button:hover { background: var(--surface-soft); }
+.desktop-launcher button svg { width: 1rem; height: 1rem; }
+.desktop-launches .rush-card-icon { width: 1.55rem; height: 1.55rem; border-radius: .4rem; }
+.desktop-launches .rush-card-icon :is(img,svg) { width: 1.2rem; height: 1.2rem; }
+.desktop-all-apps {
+  position: absolute;
+  inset: 100% 0 auto auto;
+  width: min(100%, 49rem);
+  max-height: 70dvh;
+  overflow: auto;
+  background: var(--surface-raised);
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: var(--shadow);
+}
+.desktop-all-apps .rush-actions { grid-column: 2; }
+.desktop-workspace { display: grid; grid-template-columns: minmax(0, 65fr) minmax(0, 35fr); }
+.desk-orbit, .desk-tasks { min-width: 0; }
+.desk-orbit { padding-right: 1rem; }
+.desk-tasks { padding-left: 1rem; border-left: 1px solid var(--input-line); }
+.desk-toolbar { justify-content: space-between; flex-wrap: wrap; min-height: 3.8rem; margin-bottom: .6rem; }
+.desk-toolbar h2, .desk-task-detail h3 { font: 700 clamp(1.45rem, 2.3vw, 2.25rem)/1.2 var(--display-font); }
+.desk-toolbar h2 svg { width: 1.5rem; height: 1.5rem; }
+.desk-dates { font-size: clamp(.85rem, 1.35vw, 1.32rem); font-weight: 620; }
+.desk-controls { flex-wrap: wrap; gap: .35rem; }
+.desk-toolbar .round-control { min-height: 2.3rem; min-width: 2.3rem; padding: .4rem; }
+.desk-toolbar .text-control, .desk-controls select {
+  font-size: .88rem; border: 1px solid var(--input-line); border-radius: 1.25rem;
+  padding: .35rem .65rem; min-height: 2.3rem; background: var(--surface);
+}
+.desk-day-headings, .desk-timeline {
+  display: grid;
+  grid-template-columns: var(--hour-width, 4.4rem) repeat(var(--days), minmax(0, 1fr));
+  scrollbar-gutter: stable;
+  overflow-y: auto;
+}
+.desk-day-headings { grid-template-rows: 2.5rem minmax(2.4rem, auto); }
+.desk-day-headings > button { font-weight: 630; border-radius: .55rem; font-size: .94rem; }
+.desk-day-headings > button:hover, .desk-day-headings > button.today, .desk-task-list .selected { background: var(--surface-hover); }
+.desk-all-label, .desk-all-day { border-block: 1px solid var(--input-line); padding: .2rem; }
+.desk-all-label { color: var(--muted); font-size: .8rem; display: grid; align-items: center; }
+.desk-all-day, .desk-day { border-left: 1px solid var(--input-line); }
+.desk-all-day { display: flex; flex-direction: column; gap: .2rem; }
+.desk-timeline {
+  --hour: 46px;
+  height: clamp(360px, calc(100dvh - 260px), 920px);
+  border-bottom: 1px solid var(--input-line);
+  overscroll-behavior: contain;
+}
+.desk-hours, .desk-day { height: calc(24 * var(--hour)); }
+.desk-hours span { display: block; height: var(--hour); padding: .15rem .5rem 0 0; text-align: right; font-size: .8rem; color: var(--muted); }
+.desk-day {
+  position: relative;
+  background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--hour));
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+}
+.desk-day.today { background-color: var(--surface-soft); }
+.desk-event, .desk-ghost {
+  display: block; min-width: 0; padding: .2rem .4rem; border-radius: .38rem;
+  font-size: .84rem; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.desk-event { background: var(--orbit-fill); color: var(--orbit-ink); border-inline-start: 3px solid var(--orbit-mark); cursor: grab; }
+.desk-day .desk-event, .desk-day .desk-ghost { position: absolute; }
+.desk-day .desk-event { min-height: 12px; padding-bottom: .4rem; }
+.desk-event strong, .desk-event span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.desk-event span { font-size: .76rem; }
+.desk-event .desk-resize { position: absolute; inset: auto 0 0; height: 8px; cursor: ns-resize; }
+.desk-resize:hover { background: color-mix(in srgb, var(--orbit-mark) 30%, transparent); }
+.desk-ghost { z-index: 2; pointer-events: none; background: var(--surface-hover); border: 1px dashed var(--focus); color: var(--text); }
+.desk-now { position: absolute; width: 100%; height: 1px; background: var(--muted); pointer-events: none; z-index: 1; }
+.desk-now span { position: absolute; top: 0; transform: translateY(-50%); background: var(--muted); color: var(--canvas); padding: 0 .25rem; font-size: .72rem; border-radius: .25rem; }
+.desk-tasks .desk-toolbar { flex-wrap: nowrap; }
+.desk-task-list { max-height: 30dvh; overflow: auto; }
+.desk-task-list li { display: flex; gap: .65rem; align-items: center; padding-inline: .65rem; border-bottom: 1px solid var(--line); }
+.desk-task-list .selected { border-radius: .6rem; }
+.desk-task-list input { width: 1.2rem; height: 1.2rem; accent-color: var(--text); cursor: pointer; flex: none; }
+.desk-task-list button { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: .45rem; padding: .75rem 0; text-align: left; }
+.desk-task-list strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 610; }
+.desk-task-list .shredder-due { flex: none; }
+.desk-task-detail { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--input-line); display: grid; gap: .8rem; }
+.desk-task-detail h3 { overflow-wrap: anywhere; font-size: clamp(1.35rem, 2vw, 1.95rem); }
+.desk-due { font-size: .9rem; color: var(--muted); }
+.desk-note-box, .desk-add input { min-width: 0; background: var(--surface); border: 1px solid var(--input-line); border-radius: .75rem; }
+.desk-add input { flex: 1; padding: .5rem; }
+.desk-note-box textarea { display: block; width: 100%; resize: none; padding: .75rem; background: transparent; border-radius: inherit; }
+.desk-note-grip { display: grid; place-items: center; width: 100%; height: 1.45rem; color: var(--muted); touch-action: none; cursor: ns-resize; }
+.desk-task-detail .primary-control { justify-self: end; }
+@media (max-width: 960px) {
+  .desk-orbit { --hour-width: 3rem; padding-right: .6rem; }
+  .desk-tasks { padding-left: .6rem; }
+  .desk-day-headings > button { font-size: .73rem; }
+  .desk-hours span { padding-right: .25rem; font-size: .72rem; }
+  .desk-toolbar { align-content: start; gap: .45rem; }
+  .desk-controls { gap: .2rem; }
+  .desk-event { font-size: .73rem; padding-inline: .2rem; }
+  .desk-task-list button { flex-wrap: wrap; }
+}

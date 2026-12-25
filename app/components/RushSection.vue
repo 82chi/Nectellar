@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { Plus, Search, X, Zap } from '@lucide/vue'
+import { ChevronDown, Plus, Search, X, Zap } from '@lucide/vue'
 import Sortable from 'sortablejs'
 import { useWorkspaceDatabase } from '../data/sync-workspace'
 import type { RushEntry } from '../data/models'
 import { createRushRepository, RushConflict, RushInputError } from '../data/rush'
 import type { RushInput } from '../data/rush'
 import type { RushLabel } from '../i18n/rush'
-import { rushHoldDelay, selectRushEntries } from '../utils/rush'
+import { externalUrl, rushHoldDelay, selectRushEntries } from '../utils/rush'
 
-const { t } = usePreferences()
+const props = defineProps<{ launcher?: boolean }>()
+const allApps = ref(false)
+const { t, preferences } = usePreferences()
+const expanded = computed(() => !props.launcher || allApps.value)
 const label = useRushText()
 const database = useWorkspaceDatabase()
 const syncEpoch = useState('rush-epoch', () => 0)
@@ -225,6 +228,11 @@ async function refresh() {
 }
 
 watch(syncEpoch, refresh)
+watch(() => props.launcher, () => {
+  allApps.value = false
+  searchOpen.value = false
+  query.value = ''
+})
 
 async function commit(operation: () => Promise<void>): Promise<RushLabel | null> {
   if (busy.value) return 'saveError'
@@ -377,63 +385,78 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="rush-section" aria-labelledby="rush-heading">
-    <div class="rush-heading">
-      <div class="rush-heading-label">
-        <Zap aria-hidden="true" />
-        <h2 id="rush-heading" class="section-name">Rush</h2>
+    <div v-if="launcher" class="desktop-launcher">
+      <div class="rush-heading-label"><Zap aria-hidden="true" /><h2 id="rush-heading" class="section-name">Rush</h2></div>
+      <div class="desktop-launches">
+        <a v-for="entry in entries.slice(0, pageSize)" :key="entry.id" :href="externalUrl(entry.url)"
+          target="_blank" rel="noopener noreferrer" :title="entry.name">
+          <RushIcon :url="externalUrl(entry.iconUrl)" :desktop="entry.kind === 'desktopTool'" />
+          {{ entry.name }}
+        </a>
       </div>
-      <div class="rush-actions">
-        <button
-          ref="searchButton"
-          class="round-control"
-          type="button"
-          :aria-label="t(searchOpen ? 'closeSearch' : 'searchLabel')"
-          :aria-expanded="searchOpen"
-          aria-controls="rush-search"
-          @click="toggleSearch"
-        >
-          <X v-if="searchOpen" aria-hidden="true" />
-          <Search v-else aria-hidden="true" />
-        </button>
-        <button class="round-control rush-add" type="button" :disabled="status !== 'ready' || busy || dragging" :aria-label="t('rushAdd')" @click="editor = {}">
-          <Plus aria-hidden="true" />
-        </button>
-      </div>
-      <div v-show="searchOpen" id="rush-search" class="search-field rush-search" role="search" aria-labelledby="rush-heading">
-        <Search aria-hidden="true" />
-        <input
-          ref="searchInput"
-          v-model="query"
-          type="search"
-          :aria-label="t('searchLabel')"
-          :placeholder="t('searchPlaceholder')"
-          @keydown.esc.stop="toggleSearch"
-        >
-      </div>
+      <button type="button" :aria-expanded="allApps" aria-controls="desktop-all-apps" @click="allApps = !allApps">
+        {{ preferences.language === 'ja' ? 'すべて' : 'All apps' }} <ChevronDown aria-hidden="true" />
+      </button>
     </div>
-    <p v-if="error" class="form-error rush-message" role="alert">{{ label(error) }}</p>
-    <span class="sr-only" role="status">{{ announcement }}</span>
-    <ul ref="grid" class="rush-grid" :class="{ 'rush-pager-grid': paged }" aria-label="Rush"
-      @pointerdown="beginGesture" @lostpointercapture="lostCapture" :aria-busy="status === 'loading'">
-      <RushCard v-for="entry in cards" :key="entry.id" :entry="entry" :class="{ 'rush-insert': insertion === entry.id }" :reorder="canReorder" :locked="busy"
-        @manage="manage(entry)" @key-move="keyMove($event, entry.id)" @launch="launch" />
-      <li v-if="status !== 'ready' || !visibleEntries.length" class="rush-empty">
-        <p v-if="status === 'loading'" role="status">{{ t('rushLoading') }}</p>
-        <p v-else-if="status === 'error'" role="alert">{{ t('rushError') }}</p>
-        <p v-else-if="!entries.length" role="status">{{ t('rushEmpty') }}</p>
-        <p v-else role="status">{{ t('rushNoResults') }}</p>
-      </li>
-    </ul>
-    <nav v-if="paged && pageCount > 1" class="rush-pages" aria-label="Rush">
-      <button v-for="n in pageCount" :key="n" type="button" :aria-current="page === n - 1 ? 'page' : undefined"
-        :aria-label="label('page').replace('{page}', String(n)).replace('{total}', String(pageCount))"
-        :disabled="dragging" @click="showPage(n - 1)" />
-    </nav>
-    <Teleport to="body">
-      <div v-if="ghost" class="rush-drag-label" aria-hidden="true"
-        :style="{ left: ghost.x + 'px', top: ghost.y + 'px' }">{{ ghost.name }}</div>
-    </Teleport>
-    <p v-if="!paged && canReorder" class="rush-handle-note">{{ label('handleHint') }}</p>
+    <div v-show="expanded" :id="launcher ? 'desktop-all-apps' : undefined" :class="{ 'desktop-all-apps': launcher }">
+      <div class="rush-heading">
+        <div v-if="!launcher" class="rush-heading-label">
+          <Zap aria-hidden="true" />
+          <h2 id="rush-heading" class="section-name">Rush</h2>
+        </div>
+        <div class="rush-actions">
+          <button
+            ref="searchButton"
+            class="round-control"
+            type="button"
+            :aria-label="t(searchOpen ? 'closeSearch' : 'searchLabel')"
+            :aria-expanded="searchOpen"
+            aria-controls="rush-search"
+            @click="toggleSearch"
+          >
+            <X v-if="searchOpen" aria-hidden="true" />
+            <Search v-else aria-hidden="true" />
+          </button>
+          <button class="round-control rush-add" type="button" :disabled="status !== 'ready' || busy || dragging" :aria-label="t('rushAdd')" @click="editor = {}">
+            <Plus aria-hidden="true" />
+          </button>
+        </div>
+        <div v-show="searchOpen" id="rush-search" class="search-field rush-search" role="search" aria-labelledby="rush-heading">
+          <Search aria-hidden="true" />
+          <input
+            ref="searchInput"
+            v-model="query"
+            type="search"
+            :aria-label="t('searchLabel')"
+            :placeholder="t('searchPlaceholder')"
+            @keydown.esc.stop="toggleSearch"
+          >
+        </div>
+      </div>
+      <p v-if="error" class="form-error rush-message" role="alert">{{ label(error) }}</p>
+      <span class="sr-only" role="status">{{ announcement }}</span>
+      <ul ref="grid" class="rush-grid" :class="{ 'rush-pager-grid': paged }" aria-label="Rush"
+        @pointerdown="beginGesture" @lostpointercapture="lostCapture" :aria-busy="status === 'loading'">
+        <RushCard v-for="entry in cards" :key="entry.id" :entry="entry" :class="{ 'rush-insert': insertion === entry.id }" :reorder="canReorder" :locked="busy"
+          @manage="manage(entry)" @key-move="keyMove($event, entry.id)" @launch="launch" />
+        <li v-if="status !== 'ready' || !visibleEntries.length" class="rush-empty">
+          <p v-if="status === 'loading'" role="status">{{ t('rushLoading') }}</p>
+          <p v-else-if="status === 'error'" role="alert">{{ t('rushError') }}</p>
+          <p v-else-if="!entries.length" role="status">{{ t('rushEmpty') }}</p>
+          <p v-else role="status">{{ t('rushNoResults') }}</p>
+        </li>
+      </ul>
+      <nav v-if="paged && pageCount > 1" class="rush-pages" aria-label="Rush">
+        <button v-for="n in pageCount" :key="n" type="button" :aria-current="page === n - 1 ? 'page' : undefined"
+          :aria-label="label('page').replace('{page}', String(n)).replace('{total}', String(pageCount))"
+          :disabled="dragging" @click="showPage(n - 1)" />
+      </nav>
+      <Teleport to="body">
+        <div v-if="ghost" class="rush-drag-label" aria-hidden="true"
+          :style="{ left: ghost.x + 'px', top: ghost.y + 'px' }">{{ ghost.name }}</div>
+      </Teleport>
+      <p v-if="!paged && canReorder" class="rush-handle-note">{{ label('handleHint') }}</p>
+    </div>
     <RushEditor v-if="editor" :entry="editor.entry" :save="save" :remove="remove" @close="editor = null" />
   </section>
 </template>
