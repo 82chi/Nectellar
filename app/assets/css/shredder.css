@@ -211,18 +211,10 @@
   user-select: none;
 }
 .shredder-row-main a { -webkit-user-drag: none; }
-[data-task-id].task-grabbed { opacity: .42; background: var(--surface-hover); }
-[data-task-id].task-insert { position: relative; }
-[data-task-id].task-insert::after {
-  content: "";
-  position: absolute;
-  inset: 0 .4rem auto;
-  height: 3px;
-  background: var(--focus);
-  border-radius: 3px;
-  pointer-events: none;
-}
-[data-task-id].task-insert.task-after::after { top: auto; bottom: 0; }
+.task-dragging [data-task-id] { transition: transform 120ms ease-out; }
+.task-dragging [data-task-id].task-grabbed { opacity: 0; }
+.task-dragging .shredder-title { text-decoration: none; }
+.task-dragging .shredder-row { pointer-events: none; }
 .task-drag-preview {
   position: fixed;
   z-index: 30;

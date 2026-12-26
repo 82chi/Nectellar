@@ -293,12 +293,18 @@ try {
     await p.locator('.task-drag-preview').waitFor()
     if (touch) await send('touchmove',end)
     else await p.mouse.move(end.x,end.y,{steps:6})
-    await p.locator('.task-insert').waitFor()
+    await p.locator('.task-dragging [data-task-id][style*="translateY"]').first().waitFor()
+    assert.equal(await p.locator('.task-insert').count(), 0)
     assert.deepEqual(await order(p),touch ? expectedOrder : original)
     if (touch) await send(cancel?'touchcancel':'touchend',end)
     else { if (cancel) await p.keyboard.press('Escape'); await p.mouse.up() }
     await p.locator('.task-drag-preview').waitFor({state:'hidden'})
-    await p.waitForTimeout(500)
+    const expected = [...(touch ? expectedOrder : original)]
+    if (!cancel) {
+      const targetIndex = expected.indexOf(to)
+      expected.splice(targetIndex, 0, ...expected.splice(expected.indexOf(from), 1))
+    }
+    assert.deepEqual(await order(p), expected)
   }
   await drag(desktop,original[0],original[2],false,true)
   assert.deepEqual(await order(desktop),original)
@@ -306,7 +312,8 @@ try {
   await drag(desktop,original[0],original[2])
   const expectedOrder = [original[1],original[2],original[0],...original.slice(3)]
   assert.deepEqual(await order(desktop),expectedOrder)
-  await desktop.locator('[data-sync=ready]').waitFor()
+  await desktop.waitForResponse(response => response.request().method() === 'POST'
+    && response.url().endsWith('/sync') && response.request().postDataJSON().operation === 'task.order')
   await desktop.reload()
   await desktop.locator('.desk-task-list [data-task-select]').first().waitFor()
   assert.deepEqual(await order(desktop),expectedOrder)

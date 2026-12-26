@@ -54,7 +54,7 @@ function toggleAdd() {
   if (adding.value) void nextTick(() => entry.value?.focus())
 }
 
-const { grabbed, marker, ghost, mouseDown, touchStart, contextMenu, suppressClick } = useTaskReorder(
+const { displayRows, rowStyle, grabbed, ghost, mouseDown, touchStart, contextMenu, suppressClick } = useTaskReorder(
   () => rows.value,
   () => saving.value,
   async (before, after) => {
@@ -79,13 +79,12 @@ const { grabbed, marker, ghost, mouseDown, touchStart, contextMenu, suppressClic
       <button class="text-control" type="submit" :disabled="saving || !newTitle.trim()">{{ t('save') }}</button>
     </form>
     <p v-if="error || tasks.status.value === 'error'" role="alert" class="form-error">{{ t(error ?? 'loadError') }}</p>
-    <ul class="desk-task-list" ref="taskList"
+    <ul class="desk-task-list" ref="taskList" :class="{ 'task-dragging': grabbed }"
         @mousedown="mouseDown" @touchstart.passive="touchStart" @contextmenu="contextMenu"
         @dragstart.prevent @click.capture="suppressClick">
-      <ShredderRow v-for="task in rows" :key="task.id" :task="task" :now="tasks.now.value"
+      <ShredderRow v-for="task in displayRows" :key="task.id" :task="task" :now="tasks.now.value"
         selectable :selected="selected === task.id" :busy="saving" :pending-create="false"
-        :class="{ 'task-grabbed': grabbed === task.id, 'task-insert': marker?.id === task.id,
-          'task-after': marker?.after, selected: selected === task.id }"
+        :style="rowStyle(task.id)" :class="{ 'task-grabbed': grabbed === task.id, selected: selected === task.id }"
         @select="select(task.id)" @cycle="update(task, 'cycle')" @star="update(task, 'star')" @undo="update(task, 'undo')"
       />
       <li v-if="!rows.length">{{ t(tasks.status.value === 'loading' ? 'loading' : 'noTasks') }}</li>

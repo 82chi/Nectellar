@@ -2,7 +2,8 @@ import type { ShredderTask } from '../data/models'
 
 const holdDelay = 300
 type Press = { id: string; x: number; y: number; touch?: number; before: string[] }
-type Marker = { id: string; after: boolean }
+type Slot = { id: string; top: number; bottom: number }
+type Layout = { slots: Slot[]; source: number; height: number }
 
 export function useTaskReorder(
   rows: () => readonly ShredderTask[],
@@ -11,7 +12,19 @@ export function useTaskReorder(
 ) {
   const list = useTemplateRef<HTMLElement>('taskList')
   const grabbed = ref<string>()
-  const marker = shallowRef<Marker>()
+  const layout = shallowRef<Layout>()
+  const destination = ref<number>()
+  const pending = shallowRef<string[]>()
+  const displayRows = computed(() => {
+    const ordered = pending.value
+    const current = rows()
+    if (!ordered) return current
+    const tasks = new Map(current.map(task => [task.id, task]))
+    const ids = new Set(ordered)
+    const visible = ordered.filter(id => tasks.has(id))
+    let index = 0
+    return current.map(task => ids.has(task.id) ? tasks.get(visible[index++]!)! : task)
+  })
   const ghost = shallowRef<{ x: number; y: number; title: string }>()
   let press: Press | undefined
   let timer: number | undefined
@@ -37,7 +50,8 @@ export function useTaskReorder(
     if (grabbed.value) suppressUntil = performance.now() + 420
     detach()
     press = undefined
-    marker.value = undefined
+    layout.value = undefined
+    destination.value = undefined
     grabbed.value = undefined
     ghost.value = undefined
   }
@@ -62,11 +76,25 @@ export function useTaskReorder(
       window.addEventListener('mouseup', mouseUp)
     } else {
       window.addEventListener('touchmove', touchMove, { passive: false })
-      window.addEventListener('touchend', touchEnd)
+      window.addEventListener('touchend', touchEnd, { passive: false })
       window.addEventListener('touchcancel', cancel)
     }
     timer = window.setTimeout(() => {
       if (!press || busy()) return cancel()
+      const area = list.value
+      if (!area) return cancel()
+      const origin = area.getBoundingClientRect().top - area.scrollTop
+      const slots: Slot[] = []
+      for (const element of area.querySelectorAll<HTMLElement>('[data-task-id]')) {
+        const rowId = element.dataset.taskId!
+        if (!press.before.includes(rowId)) continue
+        const box = element.getBoundingClientRect()
+        slots.push({ id: rowId, top: box.top - origin, bottom: box.bottom - origin })
+      }
+      const source = slots.findIndex(slot => slot.id === task.id)
+      if (source < 0 || slots.length !== press.before.length || slots.some((slot, index) => slot.id !== press?.before[index])) return cancel()
+      const originRow = slots[source]!
+      layout.value = { slots, source, height: originRow.bottom - originRow.top }
       grabbed.value = task.id
       ghost.value = { x, y, title: task.title }
       mark(x, y)
@@ -75,7 +103,9 @@ export function useTaskReorder(
   }
 
   function mouseDown(event: MouseEvent) {
-    if (event.button === 0) begin(event.target, event.clientX, event.clientY)
+    if (event.button !== 0) return
+    begin(event.target, event.clientX, event.clientY)
+    if (press) event.preventDefault()
   }
   function touchStart(event: TouchEvent) {
     if (event.touches.length !== 1) return cancel()
@@ -83,16 +113,34 @@ export function useTaskReorder(
     begin(event.target, touch.clientX, touch.clientY, touch.identifier)
   }
 
+  // Hit-test the original slots. Translated rows and the empty gap must not change the target.
   function mark(x: number, y: number) {
     const area = list.value
-    if (!area || !press) return
+    const geometry = layout.value
+    destination.value = undefined
+    if (!area || !geometry) return
     const box = area.getBoundingClientRect()
-    marker.value = undefined
     if (x < box.left || x > box.right || y < box.top || y > box.bottom) return
-    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-task-id]')
-    const id = row?.dataset.taskId
-    if (!row || !id || !area.contains(row) || !press.before.includes(id)) return
-    marker.value = { id, after: press.before.indexOf(id) > press.before.indexOf(press.id) }
+    const position = y - box.top + area.scrollTop
+    const { slots, source } = geometry
+    const first = slots[0]!
+    const last = slots[slots.length - 1]!
+    if (position < first.top || position > last.bottom) return
+    let index = source
+    while (index < slots.length - 1 && position >= slots[index]!.bottom) index++
+    while (index > 0 && position < slots[index]!.top) index--
+    destination.value = index
+  }
+
+  function rowStyle(id: string) {
+    const geometry = layout.value
+    const target = destination.value
+    if (!geometry || target === undefined) return
+    const { slots, source, height } = geometry
+    const index = slots.findIndex(slot => slot.id === id)
+    if (index < 0) return
+    const shift = index > source && index <= target ? -height : index < source && index >= target ? height : 0
+    if (shift) return { transform: 'translateY(' + shift + 'px)' }
   }
 
   function scroll() {
@@ -139,21 +187,25 @@ export function useTaskReorder(
     if (!press || !grabbed.value) return cancel()
     mark(x, y)
     const { before, id } = press
-    const target = marker.value?.id
+    const target = destination.value
     cancel()
-    if (!target || id === target || busy()) return
+    if (target === undefined || before[target] === id || busy()) return
     const after = before.filter(item => item !== id)
-    after.splice(before.indexOf(target), 0, id)
-    void save(before, after)
+    after.splice(target, 0, id)
+    pending.value = after
+    void save(before, after).finally(() => { pending.value = undefined })
   }
   function mouseUp(event: MouseEvent) { finish(event.clientX, event.clientY) }
   function touchEnd(event: TouchEvent) {
     const touch = Array.from(event.changedTouches).find(t => t.identifier === press?.touch)
-    if (touch) finish(touch.clientX, touch.clientY)
+    if (touch) {
+      if (grabbed.value && event.cancelable) event.preventDefault()
+      finish(touch.clientX, touch.clientY)
+    }
   }
 
   function suppressClick(event: MouseEvent) {
-    if (!grabbed.value && performance.now() >= suppressUntil) return
+    if (!grabbed.value && (event.detail === 0 || performance.now() >= suppressUntil)) return
     event.preventDefault()
     event.stopImmediatePropagation()
     suppressUntil = 0
@@ -163,5 +215,5 @@ export function useTaskReorder(
   }
 
   onBeforeUnmount(cancel)
-  return { grabbed, marker, ghost, mouseDown, touchStart, contextMenu, suppressClick }
+  return { displayRows, rowStyle, grabbed, ghost, mouseDown, touchStart, contextMenu, suppressClick }
 }
