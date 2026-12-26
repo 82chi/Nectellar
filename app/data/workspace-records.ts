@@ -17,6 +17,7 @@ type State = {
   base: Records
   edits: Record<string, string>
   conflicts: string[]
+  taskRevisions?: Record<string, string>
 }
 
 export function indexRecords(rows: DeviceRecords): Records {
@@ -72,7 +73,13 @@ export function createRecordWorkspace(owner: string, factory: IDBFactory,
 
   return {
     disconnect() { active = false },
-    async list() { return localRecords(await access()) },
+    async list() {
+      const state = await access()
+      const pendingTaskIds = Object.keys(state.local)
+        .filter(key => key.startsWith('task:') && (state.edits[key] || !state.taskRevisions?.[key]))
+        .map(key => key.slice(5))
+      return { ...localRecords(state), pendingTaskIds }
+    },
     reorder: (order: (tasks: ShredderTask[]) => string[]) => access(state => {
       const ids = order(localRecords(state).tasks)
       state.order = { revision: state.order?.revision ?? '0', ids, pending: crypto.randomUUID(), flight: state.order?.flight }
@@ -102,6 +109,10 @@ export function createRecordWorkspace(owner: string, factory: IDBFactory,
       if(s.flight?.requestId!==op.requestId) return
       delete s.flight
       s.base[op.key] = op.value
+      if (op.key.startsWith('task:')) {
+        s.taskRevisions ??= {}
+        s.taskRevisions[op.key] = String(BigInt(op.revision) + 1n)
+      }
       if (s.edits[op.key] === op.requestId) delete s.edits[op.key]
     })
     return true
@@ -138,6 +149,19 @@ export function createRecordWorkspace(owner: string, factory: IDBFactory,
     const state = await access(s => {
       const conflicts:string[] = []
       for (const key of new Set([...Object.keys(s.local), ...Object.keys(remote), ...Object.keys(s.base)])) {
+        if (key.startsWith('task:')) {
+          // A delayed snapshot must not undo an acknowledged local write.
+          const known = s.taskRevisions?.[key]
+          const incoming = remote[key]?.revision
+          if (known && (!incoming || BigInt(incoming) < BigInt(known))) {
+            if (s.edits[key]) conflicts.push(key)
+            continue
+          }
+          if (incoming) {
+            s.taskRevisions ??= {}
+            s.taskRevisions[key] = incoming
+          }
+        }
         const local = s.local[key] ?? null
         const other = remote[key]?.value ?? null
         const decision = reconcileRecord(s.base[key],local,other,{edited:!!s.edits[key],deleted:!!s.edits[key]&&!local})

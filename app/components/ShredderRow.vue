@@ -2,8 +2,8 @@
 import { Star } from '@lucide/vue'
 import type { ShredderTask } from '../data/models'
 import { nextTaskStatus } from '../utils/shredder'
-const { task } = defineProps<{ task: ShredderTask; now: number; busy: boolean; pendingCreate: boolean }>()
-const emit = defineEmits<{ cycle: []; star: []; undo: [] }>()
+const { task } = defineProps<{ task: ShredderTask; now: number; busy: boolean; pendingCreate: boolean; selectable?: boolean; selected?: boolean }>()
+const emit = defineEmits<{ cycle: []; star: []; undo: []; select: [] }>()
 const { t } = useShredderText()
 </script>
 
@@ -17,9 +17,13 @@ const { t } = useShredderText()
       @click="emit('cycle')"
     ><span class="shredder-state" :data-state="task.status" aria-hidden="true" /></button>
     <div class="shredder-row-main">
-      <span v-if="pendingCreate" class="shredder-title">{{ task.title }}</span>
+      <button v-if="selectable" type="button" data-task-select :aria-pressed="selected" @click="emit('select')">
+        <strong class="shredder-title">{{ task.title }}</strong>
+        <ShredderDue :task="task" :now="now" />
+      </button>
+      <span v-else-if="pendingCreate" class="shredder-title">{{ task.title }}</span>
       <NuxtLink v-else class="shredder-title" :to="'/tasks/' + task.id" :title="task.title">{{ task.title }}</NuxtLink>
-      <ShredderDue :task="task" :now="now" />
+      <ShredderDue v-if="!selectable" :task="task" :now="now" />
     </div>
     <button v-if="task.status === 'completed'" type="button" class="shredder-undo" :disabled="busy || pendingCreate" @click="emit('undo')">{{ t('undo') }}</button>
     <button

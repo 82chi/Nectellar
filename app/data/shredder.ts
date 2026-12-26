@@ -84,6 +84,12 @@ export function createShredderRepository(
         return { task: { ...fields, id, createdAt: at, updatedAt: at, currentCompletionId: null, deletedAt: null } }
       })
     },
+    async updateMemo(id: string, previous: string, memo: string) {
+      await database.mutateTask(id, current => {
+        if (!current || current.deletedAt || (current.memo ?? '') !== previous) throw new TaskConflict()
+        return { task: { ...current, memo, updatedAt: updatedAt(current) } }
+      })
+    },
     async update(expected: ShredderTask, input: TaskInput) {
       const fields = validate(input)
       await database.mutateTask(expected.id, (snapshot, completion) => {

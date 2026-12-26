@@ -131,7 +131,11 @@ export function createNectellarDatabase(factory: IDBFactory, name = databaseName
     }
   }
 
-  async function readTaskSnapshot() {
+  async function readTaskSnapshot(): Promise<{
+    tasks: ShredderTask[]
+    history: ShredderHistoryEvent[]
+    pendingTaskIds?: string[]
+  }> {
     const database = await open()
     const transaction = database.transaction(['shredderTasks', 'shredderHistory'], 'readonly')
     const complete = transactionComplete(transaction)

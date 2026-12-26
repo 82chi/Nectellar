@@ -118,7 +118,10 @@ export function makeSyncWorkspace(owner: string, changed: (state: SyncState) => 
       check()
       return entries as StoreRecords[Name][]
     },
-    async readTaskSnapshot() { const {tasks,history}=await records.list();return {tasks,history} },
+    async readTaskSnapshot() {
+      const { tasks, history, pendingTaskIds } = await records.list()
+      return { tasks, history, pendingTaskIds }
+    },
     async mutateRecord(name,id,mutate) {
       if(name!=='orbitEvents') throw new Error('Unsupported record')
       await records.mutate(rows=>{

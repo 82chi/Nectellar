@@ -111,7 +111,7 @@ async function pending(page) {
 async function memo(page,text) {
   const field=page.locator('[name="shredder-task-memo"]')
   await field.fill(text,{timeout:3000})
-  await page.locator('.shredder-edit-form button[type="submit"]').click({timeout:3000})
+  await page.locator('.shredder-memo-status').filter({hasText:/Waiting to sync|同期待ち/}).waitFor({timeout:3000})
   const start=performance.now()
   while(performance.now()-start<3000){
     const saved=await page.evaluate(id=>new Promise((resolve,reject)=>{

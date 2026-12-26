@@ -4,13 +4,7 @@ import type { ShredderTask } from '../../data/models'
 import type { TaskNotice } from '../../composables/useShredder'
 import { nextTaskStatus, taskRows } from '../../utils/shredder'
 
-import { copyMessages } from '../../i18n/copy'
-import { shredderCopyText } from '../../utils/copy-text'
-
 const store = useShredder()
-const { preferences } = usePreferences()
-const copyLabel = computed(() => copyMessages[preferences.value.language].tasks)
-const copyTasks = () => shredderCopyText(store.data.value.tasks, preferences.value.language)
 const { t } = useShredderText()
 const query = useState('shredder-query', () => '')
 const visible = computed(() => taskRows(store.data.value.tasks, store.data.value.history, query.value, store.now.value))
@@ -62,7 +56,7 @@ const { grabbed, marker, ghost, mouseDown, touchStart, contextMenu, suppressClic
         <h1 class="section-name"><NuxtLink to="/?heavyMellow=open">Shredder</NuxtLink></h1>
         <p>{{ t('subtitle') }}</p>
       </div>
-      <CopyTextAction :label="copyLabel" :get-text="copyTasks" icon-feedback :disabled="store.status.value !== 'ready'" />
+      <ShredderCopy :tasks="store.data.value.tasks" :disabled="store.status.value !== 'ready'" />
     </div>
     <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
     <section class="shredder-surface">

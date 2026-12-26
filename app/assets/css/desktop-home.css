@@ -94,12 +94,19 @@ body:has(.desktop-home) .header-content { padding-block: .55rem; }
 .desk-now span { position: absolute; top: 0; transform: translateY(-50%); background: var(--muted); color: var(--canvas); padding: 0 .25rem; font-size: .72rem; border-radius: .25rem; }
 .desk-tasks .desk-toolbar { flex-wrap: nowrap; }
 .desk-task-list { max-height: 30dvh; overflow: auto; }
-.desk-task-list li { display: flex; gap: .65rem; align-items: center; padding-inline: .65rem; border-bottom: 1px solid var(--line); }
+.desk-tasks .copy-action { margin-left: auto; }
 .desk-task-list .selected { border-radius: .6rem; }
-.desk-task-list input { width: 1.2rem; height: 1.2rem; accent-color: var(--text); cursor: pointer; flex: none; }
-.desk-task-list button { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: .45rem; padding: .75rem 0; text-align: left; }
-.desk-task-list strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 610; }
+.desk-task-list [data-task-select] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem;
+  width: 100%;
+  padding-block: .55rem;
+  text-align: left;
+}
 .desk-task-list .shredder-due { flex: none; }
+.desk-task-detail.shredder-edit-form { padding-inline: 0; }
 .desk-task-detail { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--input-line); display: grid; gap: .8rem; }
 .desk-task-detail h3 { overflow-wrap: anywhere; font-size: clamp(1.35rem, 2vw, 1.95rem); }
 .desk-due { font-size: .9rem; color: var(--muted); }
@@ -107,7 +114,7 @@ body:has(.desktop-home) .header-content { padding-block: .55rem; }
 .desk-add input { flex: 1; padding: .5rem; }
 .desk-note-box textarea { display: block; width: 100%; resize: none; padding: .75rem; background: transparent; border-radius: inherit; }
 .desk-note-grip { display: grid; place-items: center; width: 100%; height: 1.45rem; color: var(--muted); touch-action: none; cursor: ns-resize; }
-.desk-task-detail .primary-control { justify-self: end; }
+.desk-task-detail .dialog-actions { flex-wrap: wrap; }
 @media (max-width: 960px) {
   .desk-orbit { --hour-width: 3rem; padding-right: .6rem; }
   .desk-tasks { padding-left: .6rem; }
@@ -116,5 +123,5 @@ body:has(.desktop-home) .header-content { padding-block: .55rem; }
   .desk-toolbar { align-content: start; gap: .45rem; }
   .desk-controls { gap: .2rem; }
   .desk-event { font-size: .73rem; padding-inline: .2rem; }
-  .desk-task-list button { flex-wrap: wrap; }
+  .desk-task-list [data-task-select] { flex-direction: column; align-items: stretch; }
 }
