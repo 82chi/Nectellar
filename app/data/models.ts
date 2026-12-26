@@ -16,6 +16,7 @@ export type TaskStatus = 'open' | 'inProgress' | 'completed'
 export type ActiveTaskStatus = Exclude<TaskStatus, 'completed'>
 
 export interface ShredderTask {
+  position?: number
   id: string
   title: string
   memo?: string

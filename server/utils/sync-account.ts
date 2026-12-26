@@ -94,9 +94,14 @@ export async function handleAccountSync(event: H3Event, config: GoogleSessionCon
   }
   const body:unknown = await readBody(event)
   if (scope === 'records-v3') {
-    if (!record(body) || !['orbit.record','task.record'].includes(String(body.operation))
+    if (!record(body) || !['orbit.record','task.record','task.order'].includes(String(body.operation))
       || typeof body.requestId !== 'string' || !uuid.test(body.requestId) || !record(body.payload)
-      || typeof body.payload.id !== 'string' || !cursor(body.payload.revision)) return invalid()
+      || !cursor(body.payload.revision)) return invalid()
+    if (body.operation === 'task.order') {
+      const ids = body.payload.ids
+      if (!Array.isArray(ids) || ids.length > 10000 || new Set(ids).size !== ids.length
+        || ids.some(id => typeof id !== 'string' || !id.trim() || id.length > 200)) return invalid()
+    } else if (typeof body.payload.id !== 'string') return invalid()
     return cloudRPC(config.connection, session.token, 'sync_write',
       { p_operation:body.operation, p_request_id:body.requestId, p_payload:body.payload }, profile)
   }

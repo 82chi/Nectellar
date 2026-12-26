@@ -42,6 +42,16 @@ async function update(task: ShredderTask, action: 'cycle' | 'star' | 'undo') {
   })
   busy.value = false
 }
+
+const { grabbed, marker, ghost, mouseDown, touchStart, contextMenu, suppressClick } = useTaskReorder(
+  () => visible.value,
+  () => busy.value,
+  async (before, after) => {
+    busy.value = true
+    error.value = await store.perform(repo => repo.reorder(before, after))
+    busy.value = false
+  },
+)
 </script>
 
 <template>
@@ -59,14 +69,18 @@ async function update(task: ShredderTask, action: 'cycle' | 'star' | 'undo') {
       <p v-if="store.status.value === 'loading'" class="shredder-message" role="status">{{ t('loading') }}</p>
       <p v-else-if="store.status.value === 'error'" class="shredder-message" role="alert">{{ t('loadError') }}</p>
       <p v-else-if="!visible.length" class="shredder-message" role="status">{{ t(query.trim() ? 'noResults' : 'noTasks') }}</p>
-      <ul v-else class="shredder-list">
+      <ul v-else class="shredder-list" ref="taskList"
+        @mousedown="mouseDown" @touchstart.passive="touchStart" @contextmenu="contextMenu"
+        @dragstart.prevent @click.capture="suppressClick">
         <ShredderRow
-          v-for="task in visible" :key="task.id" :task="task" :now="store.now.value" :busy="busy" :pending-create="pendingCreate(task)"
+          v-for="task in visible" :key="task.id" :class="{ 'task-grabbed': grabbed === task.id, 'task-insert': marker?.id === task.id,
+          'task-after': marker?.after }" :task="task" :now="store.now.value" :busy="busy" :pending-create="pendingCreate(task)"
           @cycle="update(task, 'cycle')" @star="update(task, 'star')" @undo="update(task, 'undo')"
         />
       </ul>
     </section>
     <NuxtLink class="shredder-footer-link" to="/tasks/history">{{ t('historyLink') }}</NuxtLink>
     <ShredderQuickAdd :ready="store.status.value === 'ready'" :add="add" @space="dockSpace = $event" />
+    <TaskDragPreview :ghost="ghost" />
   </main>
 </template>

@@ -1,7 +1,7 @@
 import type { ShredderTask, ShredderHistoryEvent } from './models'
 import type { createNectellarDatabase } from './database'
 import { isDateKey } from '../utils/orbit-dates.ts'
-import { taskStatuses, undoAvailable } from '../utils/shredder.ts'
+import { activeTasks, taskStatuses, undoAvailable } from '../utils/shredder.ts'
 
 export type TaskInput = Pick<ShredderTask, 'title' | 'status' | 'starred' | 'due' | 'memo'>
 export type TaskIssue = 'invalidTitle' | 'invalidDue' | 'invalidTask'
@@ -53,7 +53,7 @@ function randomId() {
 }
 
 export function createShredderRepository(
-  database: Pick<ReturnType<typeof createNectellarDatabase>, 'readTaskSnapshot' | 'mutateTask'>,
+  database: Pick<ReturnType<typeof createNectellarDatabase>, 'readTaskSnapshot' | 'mutateTask' | 'reorderTasks'>,
   newId = randomId,
   now = () => new Date(),
 ) {
@@ -63,6 +63,18 @@ export function createShredderRepository(
 
   return {
     list: () => database.readTaskSnapshot(),
+    async reorder(before: string[], after: string[]) {
+      await database.reorderTasks(tasks => {
+        const ids = activeTasks(tasks).map(task => task.id)
+        const included = new Set(before)
+        const visible = ids.filter(id => included.has(id))
+        if (visible.length !== before.length || visible.some((id, i) => id !== before[i])
+          || after.length !== before.length || new Set(after).size !== before.length
+          || after.some(id => !included.has(id))) throw new TaskConflict('The order changed')
+        let next = 0
+        return ids.map(id => included.has(id) ? after[next++]! : id)
+      })
+    },
     async add(title: string, due: TaskInput['due']) {
       const fields = validate({ title, due, status: 'open', starred: false })
       const id = newId()

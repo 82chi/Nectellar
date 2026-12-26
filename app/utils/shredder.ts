@@ -6,7 +6,8 @@ export const taskStatuses = ['open', 'inProgress', 'completed'] as const
 export const nextTaskStatus = { open: 'inProgress', inProgress: 'completed', completed: 'open' } as const
 
 function compareTasks(left: ShredderTask, right: ShredderTask) {
-  return Number(right.starred) - Number(left.starred)
+  return (left.position ?? Infinity) - (right.position ?? Infinity)
+    || Number(right.starred) - Number(left.starred)
     || (left.due?.date ?? '9999-99-99').localeCompare(right.due?.date ?? '9999-99-99')
     || (left.due?.time ?? '24:00').localeCompare(right.due?.time ?? '24:00')
     || left.createdAt.localeCompare(right.createdAt)

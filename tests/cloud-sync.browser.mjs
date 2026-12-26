@@ -268,6 +268,64 @@ try {
   assert.equal(await pc.page.locator('.desk-task-list button').count(), 6)
   assert.equal(await pc.page.locator('.desk-day .desk-event, .desk-all-day .desk-event').count(), 5)
   assert.equal(await page.locator('.summary-card').count(), 1)
+  // Verify the same order through both real UI paths and the simulated authenticated DB.
+  const desktop = pc.page
+  const order = p => p.locator('[data-task-id]').evaluateAll(rows => rows.map(row => row.dataset.taskId))
+  const original = await order(desktop)
+  const target = async (p, id) => {
+    const el = p.locator('[data-task-id="' + id + '"]')
+    const box = await el.boundingBox()
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  async function drag(p, from, to, touch = false, cancel = false) {
+    const start = await target(p, from)
+    const end = await target(p, to)
+    const send = (type, point) => p.evaluate(({ type, point }) => {
+      const node = document.elementFromPoint(point.x, point.y)
+      const finger = { identifier: 12, target: node, clientX: point.x, clientY: point.y }
+      const touches = type === 'touchend' || type === 'touchcancel' ? [] : [finger]
+      const event = new Event(type,{bubbles:true,cancelable:true})
+      Object.defineProperties(event,{touches:{value:touches},changedTouches:{value:[finger]}})
+      node.dispatchEvent(event)
+    }, {type, point})
+    if (touch) await send('touchstart',start)
+    else { await p.mouse.move(start.x,start.y); await p.mouse.down() }
+    await p.locator('.task-drag-preview').waitFor()
+    if (touch) await send('touchmove',end)
+    else await p.mouse.move(end.x,end.y,{steps:6})
+    await p.locator('.task-insert').waitFor()
+    assert.deepEqual(await order(p),touch ? expectedOrder : original)
+    if (touch) await send(cancel?'touchcancel':'touchend',end)
+    else { if (cancel) await p.keyboard.press('Escape'); await p.mouse.up() }
+    await p.locator('.task-drag-preview').waitFor({state:'hidden'})
+    await p.waitForTimeout(500)
+  }
+  await drag(desktop,original[0],original[2],false,true)
+  assert.deepEqual(await order(desktop),original)
+  assert.equal((await read()).data.shredder.order,undefined)
+  await drag(desktop,original[0],original[2])
+  const expectedOrder = [original[1],original[2],original[0],...original.slice(3)]
+  assert.deepEqual(await order(desktop),expectedOrder)
+  await desktop.locator('[data-sync=ready]').waitFor()
+  await desktop.reload()
+  await desktop.locator('.desk-task-list button').first().waitFor()
+  assert.deepEqual(await order(desktop),expectedOrder)
+  await go(page,'/tasks')
+  await page.locator('[data-sync=ready]').waitFor()
+  assert.deepEqual(await order(page),expectedOrder)
+  await phone.disconnect(true)
+  await drag(page,original[0],original[1],true)
+  assert.deepEqual(await order(page),original)
+  assert.deepEqual((await read()).data.shredder.order.ids,expectedOrder)
+  await phone.disconnect(false)
+  await page.locator('[data-sync=ready]').waitFor()
+  await page.reload()
+  await page.locator('[data-sync=ready]').waitFor()
+  assert.deepEqual(await order(page),original)
+  await refresh(desktop)
+  await desktop.waitForFunction(id=>document.querySelector('[data-task-id]')?.dataset.taskId===id,original[0])
+  assert.deepEqual(await order(desktop),original)
+  console.log('Desktop and touch reorder, cancellation, offline retry and reload passed')
   const secondTab = await phone.context.newPage()
   await go(secondTab, '/tasks')
   await secondTab.getByText('Local task 4', {exact:true}).waitFor()

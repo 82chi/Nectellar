@@ -8,7 +8,7 @@ type Resource = typeof syncResources[number]
 type Versioned<T> = T & { revision: string }
 export interface SyncData {
   orbit: { events: Versioned<OrbitEvent>[] }
-  shredder: { tasks: Versioned<ShredderTask>[]; history: ShredderHistoryEvent[] }
+  shredder: { order?: { ids: string[]; revision: string }; tasks: Versioned<ShredderTask>[]; history: ShredderHistoryEvent[] }
   rush: RushEntry[]
   language: Preferences['language'] | null
   theme: Preferences['theme'] | null

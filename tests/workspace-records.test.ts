@@ -12,7 +12,7 @@ test('synthetic PC and phone retain offline edits, task memo and completion hist
   const rows:Record<string,ServerRecord>={}
   let online=false,writes=0
   const transport={
-    read:async()=>{if(!online) throw Error('offline');return structuredClone(rows)},
+    read:async()=>{if(!online) throw Error('offline');return {rows:structuredClone(rows)}},
     put:async(key:string,revision:string,value:WorkspaceRecord|null)=>{
       assert.equal(revision,rows[key]?.revision ?? '0')
       rows[key]={value:structuredClone(value),revision:String(++writes)}
@@ -48,7 +48,7 @@ test('lost committed response followed by a new local edit replays its immutable
   const receipts=new Set<string>()
   let lose=true
   const transport={
-    read:async():Promise<Record<string,ServerRecord>>=>row?{'orbit:e':structuredClone(row)}:{},
+    read:async()=>({rows:row?{'orbit:e':structuredClone(row)}:{}}),
     put:async(_key:string,revision:string,value:WorkspaceRecord|null,requestId:string)=>{
       if(receipts.has(requestId)) return
       assert.equal(revision,row?.revision??'0')

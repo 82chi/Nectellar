@@ -186,6 +186,29 @@ export function createNectellarDatabase(factory: IDBFactory, name = databaseName
     }
   }
 
+  async function reorderTasks(order: (tasks: ShredderTask[]) => string[]) {
+    const database = await open()
+    const transaction = database.transaction('shredderTasks', 'readwrite')
+    const complete = transactionComplete(transaction)
+    const store = transaction.objectStore('shredderTasks')
+    const read = store.getAll()
+    let failure: unknown
+    read.onsuccess = () => {
+      try {
+        const tasks = read.result as ShredderTask[]
+        const positions = new Map(order(tasks).map((id, index) => [id, index]))
+        for (const task of tasks) {
+          const position = positions.get(task.id)
+          if (position !== undefined && task.position !== position) store.put({ ...task, position })
+        }
+      } catch (error) {
+        failure = error
+        transaction.abort()
+      }
+    }
+    try { await complete } catch (error) { throw failure ?? error }
+  }
+
   async function mutateRushEntries(
     mutate: (entries: RushEntry[]) => { puts: readonly RushEntry[]; deletedId?: string },
   ) {
@@ -213,7 +236,7 @@ export function createNectellarDatabase(factory: IDBFactory, name = databaseName
     }
   }
 
-  return { readAll, write, mutateRecord, readTaskSnapshot, mutateTask, mutateRushEntries }
+  return { readAll, write, mutateRecord, readTaskSnapshot, mutateTask, reorderTasks, mutateRushEntries }
 }
 
 let browserDatabase: ReturnType<typeof createNectellarDatabase> | undefined

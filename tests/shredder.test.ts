@@ -164,3 +164,17 @@ test('optional memo round-trips without replacing legacy fields or being cleared
   assert.deepEqual(cleared.due, old.due)
   assert.equal(cleared.title, old.title)
 })
+
+test('manual task order persists across reconnect, keeps filtered rows in place and rejects stale moves', async () => {
+  const f = fixture()
+  const repo = f.connect()
+  for (const name of ['A', 'B', 'C', 'D']) await repo.add(name, null)
+  const original = await repo.list()
+  const ids = activeTasks(original.tasks).map(row => row.id)
+  await repo.reorder([ids[0]!, ids[2]!], [ids[2]!, ids[0]!])
+  const fresh = await f.connect().list()
+  assert.deepEqual(activeTasks(fresh.tasks).map(row => row.title), ['C','B','A','D'])
+  assert.deepEqual(fresh.history, original.history)
+  assert.deepEqual(fresh.tasks.map(row => row.updatedAt), original.tasks.map(row => row.updatedAt))
+  await assert.rejects(repo.reorder(ids, [...ids].reverse()), TaskConflict)
+})

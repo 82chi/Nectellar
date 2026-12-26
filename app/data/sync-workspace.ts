@@ -10,7 +10,7 @@ import type { WorkspaceRecord } from './workspace-reconcile'
 import { syncRequest } from './sync'
 import { createRushSync } from './rush-sync'
 
-type Database = Pick<ReturnType<typeof createNectellarDatabase>, 'readAll' | 'readTaskSnapshot' | 'mutateRecord' | 'mutateTask' | 'mutateRushEntries'>
+type Database = Pick<ReturnType<typeof createNectellarDatabase>, 'readAll' | 'readTaskSnapshot' | 'mutateRecord' | 'mutateTask' | 'reorderTasks' | 'mutateRushEntries'>
 type RecordData = Omit<OrbitEvent, 'id' | 'createdAt' | 'updatedAt'>
 
 function withPendingEdits(state: SyncState) {
@@ -95,7 +95,12 @@ export function makeSyncWorkspace(owner: string, changed: (state: SyncState) => 
       for(const [kind,rows] of [['orbit',result.data.orbit.events],['task',result.data.shredder.tasks]] as const){
         for(const row of rows){const key=kind+':'+row.id;remote[key]={value:indexed[key]!,revision:row.revision}}
       }
-      return remote
+      return { rows: remote, order: result.data.shredder.order }
+    },
+    async putOrder(revision, ids, requestId) {
+      return syncRequest<{ revision: string }>(owner, fetch, '', {
+        operation: 'task.order', requestId, payload: { revision, ids },
+      }, 'records-v3')
     },
     async put(key,revision,value,requestId) {
       const i=key.indexOf(':')
@@ -139,6 +144,10 @@ export function makeSyncWorkspace(owner: string, changed: (state: SyncState) => 
         const edit=mutate(current?.task,history.find(h=>h.id===current?.task.currentCompletionId))
         return {['task:'+id]:{kind:'task',task:edit.task,history:edit.addHistory?[...history,edit.addHistory]:history.filter(h=>h.id!==edit.deleteHistory)}}
       })
+      requestSync()
+    },
+    async reorderTasks(order) {
+      await records.reorder(order)
       requestSync()
     },
     async mutateRushEntries(mutate) {

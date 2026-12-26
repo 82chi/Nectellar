@@ -91,6 +91,16 @@ function setHeight(value: number) {
 function resizeNotes(event: PointerEvent) {
   if (resize?.pointer === event.pointerId) setHeight(resize.height + event.clientY - resize.y)
 }
+
+const { grabbed, marker, ghost, mouseDown, touchStart, contextMenu, suppressClick } = useTaskReorder(
+  () => rows.value,
+  () => saving.value,
+  async (before, after) => {
+    saving.value = true
+    error.value = await tasks.perform(repo => repo.reorder(before, after))
+    saving.value = false
+  },
+)
 </script>
 
 <template>
@@ -106,12 +116,15 @@ function resizeNotes(event: PointerEvent) {
       <button class="text-control" type="submit" :disabled="saving || !newTitle.trim()">{{ t('save') }}</button>
     </form>
     <p v-if="error || tasks.status.value === 'error'" role="alert" class="form-error">{{ t(error ?? 'loadError') }}</p>
-    <ul class="desk-task-list">
-      <li v-for="task in rows" :key="task.id" :class="{ selected: selected === task.id }">
+    <ul class="desk-task-list" ref="taskList"
+        @mousedown="mouseDown" @touchstart.passive="touchStart" @contextmenu="contextMenu"
+        @dragstart.prevent @click.capture="suppressClick">
+      <li v-for="task in rows" :key="task.id" :class="{ 'task-grabbed': grabbed === task.id, 'task-insert': marker?.id === task.id,
+          'task-after': marker?.after, selected: selected === task.id }" :data-task-id="task.id">
         <input type="checkbox" :checked="task.status === 'completed'" :disabled="saving"
           :aria-label="task.title + ' · ' + t(task.status === 'completed' ? 'reopen' : 'completed')"
           @change="toggle(task)">
-        <button type="button" :aria-pressed="selected === task.id" @click="select(task.id)">
+        <button type="button" data-task-select :aria-pressed="selected === task.id" @click="select(task.id)">
           <strong>{{ task.title }}</strong>
           <ShredderDue v-if="task.due" :task="task" :now="tasks.now.value" />
           <span v-else>—</span>
@@ -137,5 +150,6 @@ function resizeNotes(event: PointerEvent) {
         {{ t(saving ? 'saving' : 'save') }}
       </button>
     </div>
+    <TaskDragPreview :ghost="ghost" />
   </section>
 </template>
