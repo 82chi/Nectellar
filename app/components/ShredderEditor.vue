@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { GripHorizontal } from '@lucide/vue'
 import type { ShredderTask, TaskStatus } from '../data/models'
 import type { TaskNotice, useShredder } from '../composables/useShredder'
 import { taskStatuses } from '../utils/shredder'
