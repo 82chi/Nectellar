@@ -1,7 +1,7 @@
 import type { OrbitEvent } from '../data/models'
 import { isDateKey } from './orbit-dates.ts'
 
-export type OrbitInput = Omit<OrbitEvent, 'id' | 'createdAt' | 'updatedAt'>
+export type OrbitInput = Omit<OrbitEvent, 'id' | 'createdAt' | 'updatedAt' | 'sourceTaskId'>
 export const orbitColors = ['blue', 'green', 'orange'] as const
 export type OrbitInputIssue = 'title' | 'date' | 'dateOrder' | 'startTime' | 'endTime' | 'timeOrder' | 'color' | 'memo'
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/

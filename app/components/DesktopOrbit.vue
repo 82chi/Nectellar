@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from '@lucide/vue'
 import { addDays, eventsOn, monthStart, shiftMonth, tokyoToday } from '../utils/orbit-dates'
+import { workBlock } from '../utils/work-block'
 import { clock, dayLayout, dayMinutes, dragOffset, reschedule, slot, step } from '../utils/orbit-timeline'
 import { createOrbitRepository, OrbitConflict } from '../data/orbit'
 import type { OrbitEvent } from '../data/models'
@@ -80,7 +81,11 @@ function navigate(direction: number) {
     ? shiftMonth(monthStart(selected.value), direction)
     : addDays(selected.value, direction * days.value.length)
 }
-function openEvent(event: OrbitEvent) { dialog.value = { event } }
+const selectedTask = useState<string | undefined>('desktop-selected-task', () => undefined)
+function openEvent(event: OrbitEvent) {
+  if (event.sourceTaskId) selectedTask.value = event.sourceTaskId
+  dialog.value = { event }
+}
 function openDay(date: string) { selected.value = date; view.value = 'day' }
 function close(saved = false) {
   dialog.value = undefined
@@ -118,6 +123,7 @@ function move(event: PointerEvent) {
   if (!target || target.allDay !== origin.allDay) return
   const delta = dragOffset(origin.date, origin.minute, target.date, target.minute)
   if (source) {
+    if (source.sourceTaskId || workBlock(source.title)) return
     if (source.allDay) {
       preview.value = { ...source, startDate: addDays(source.startDate, delta / dayMinutes), endDate: addDays(source.endDate, delta / dayMinutes) }
     } else preview.value = reschedule(source, delta, resize)
@@ -218,8 +224,9 @@ function position(start: number, finish: number, lane = 0, lanes = 1) {
             :style="position(row.start, row.finish, row.lane, row.lanes)" :data-color="row.event.color"
             :title="row.event.title + ' · ' + time(row.event)" @pointerdown.stop="start($event, row.event)"
             @click="$event.detail === 0 && openEvent(row.event)">
-            <strong>{{ row.event.title }}</strong><span>{{ time(row.event) }}</span>
-            <span v-if="row.event.endTime && row.event.endDate === col.date" class="desk-resize" aria-hidden="true" />
+            <OrbitWorkItems v-if="workBlock(row.event.title) && row.event.shreds?.length" :event="row.event" />
+            <template v-else><strong>{{ row.event.title }}</strong><span>{{ time(row.event) }}</span></template>
+            <span v-if="!workBlock(row.event.title) && row.event.endTime && row.event.endDate === col.date" class="desk-resize" aria-hidden="true" />
           </button>
           <template v-if="preview && !preview.allDay">
             <div v-for="row in dayLayout([preview], col.date)" :key="row.event.id" class="desk-ghost"
@@ -231,7 +238,8 @@ function position(start: number, finish: number, lane = 0, lanes = 1) {
         </div>
       </div>
     </template>
-    <OrbitEventDialog v-if="dialog" :date="selected" :today="today" :event="dialog.event" :slot="dialog.slot"
+    <OrbitEventDialog v-if="dialog" :date="selected" :today="today" :event="dialog.event && orbit.events.value.find(item => item.id === dialog?.event?.id)"
+      :tasks="orbit.tasks" @changed="orbit.saved()"  :slot="dialog.slot"
       @saved="close(true)" @close="close()" @conflict="orbit.refresh()" />
   </section>
 </template>

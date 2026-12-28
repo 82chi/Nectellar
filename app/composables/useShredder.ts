@@ -2,7 +2,7 @@ import { useWorkspaceDatabase } from '../data/sync-workspace'
 import type { ShredderTask, ShredderHistoryEvent } from '../data/models'
 import { createShredderRepository, TaskConflict, TaskValidationError } from '../data/shredder'
 import type { TaskIssue } from '../data/shredder'
-import { activeTasks } from '../utils/shredder'
+import { activeTasks, byDate } from '../utils/shredder'
 
 type Repository = ReturnType<typeof createShredderRepository>
 export type TaskNotice = TaskIssue | 'conflict' | 'saveError'
@@ -19,7 +19,7 @@ export function useShredder() {
   const view = useState('sync-workspace-view-epoch', () => 0)
   watch(view, () => { drafts.clear(); waiting.value = [] }, { flush: 'sync' })
   useUpdateGuard(computed(() => drafts.size > 0))
-  const active = computed(() => activeTasks(data.value.tasks))
+  const active = computed(() => byDate(activeTasks(data.value.tasks), now.value))
   let channel: BroadcastChannel | undefined
   let generation = 0
   let timer: number

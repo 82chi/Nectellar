@@ -203,6 +203,13 @@ button.orbit-agenda-row:hover { background: var(--surface-soft); }
 .orbit-agenda-content > span { color: var(--muted); font-size: .8rem; }
 
 .settings-dialog.orbit-dialog { width: min(calc(100% - 1.25rem), 31rem); }
+.settings-dialog.orbit-dialog--work {
+  width: min(calc(100% - .5rem), 38rem);
+  max-height: calc(100dvh - 1.5rem);
+  overflow-y: auto;
+}
+.orbit-dialog--work .orbit-dialog-header { position: sticky; top: 0; background: var(--surface-raised); }
+.orbit-dialog--work .shredder-checks { margin-top: 1rem; }
 .orbit-dialog-content { display: grid; gap: .95rem; padding: .9rem; }
 .orbit-dialog-header { position: relative; z-index: 2; display: flex; align-items: center; gap: .45rem; }
 .orbit-dialog-header h2 { flex: 1; font-size: 1.07rem; font-weight: 700; }
@@ -459,3 +466,22 @@ button.orbit-agenda-row:hover { background: var(--surface-soft); }
   }
   .orbit-bar, .orbit-overflow { font-size: .75rem; }
 }
+
+.desk-event .desk-work-item {
+  position: absolute; display: flex; align-items: center; gap: .25rem;
+  inset-inline: .2rem; white-space: nowrap; line-height: 1.1;
+}
+.desk-work-item .shredder-state { width: .72rem; height: .72rem; border-width: 1px; }
+
+.orbit-view { margin-left: auto; border: 1px solid var(--line); border-radius: .85rem; padding: .5rem; background: var(--surface); }
+.work-timeline { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.work-timeline .orbit-month-controls { grid-template-columns: auto 1fr auto; }
+.work-grid {
+  display: grid; grid-template-columns: 2.75rem repeat(var(--days), minmax(0, 1fr));
+  overflow-y: auto; max-height: 70dvh; font-size: .78rem;
+}
+.work-heading { text-align: center; background: var(--surface); position: sticky; top: 0; z-index: 1; }
+.work-heading button { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--orbit-fill); }
+.work-hours span { display: block; height: 46px; color: var(--muted); }
+.work-day { position: relative; height: 1104px; border-left: 1px solid var(--line); background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 46px); }
+.work-day .desk-event { position: absolute; overflow: hidden; text-align: left; color: var(--orbit-ink); background: var(--orbit-fill); border-radius: .35rem; }

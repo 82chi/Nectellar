@@ -19,7 +19,7 @@ function canonical(value: unknown): string {
 
 function content(record: WorkspaceRecord | null) {
   if (!record) return null
-  if (record.kind === 'orbit') return canonical(record.event)
+  if (record.kind === 'orbit') return canonical({ ...record.event, shreds: record.event.shreds ?? [] })
   return canonical({
     task: { ...record.task, memo: record.task.memo ?? '', shreds: record.task.shreds ?? [] },
     history: record.history.map(row => {

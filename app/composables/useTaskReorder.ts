@@ -64,7 +64,7 @@ export function useTaskReorder(
     if (press || busy() || !(target instanceof Element)) return
     if (target.closest('input, button:not([data-task-select]), [data-task-edit]')) return
     const id = target.closest<HTMLElement>('[data-task-id]')?.dataset.taskId
-    const active = rows().filter(task => task.status !== 'completed')
+    const active = rows().filter(task => task.status !== 'completed' && !task.due)
     const task = active.find(item => item.id === id)
     if (!task || active.length < 2) return
     press = { id: task.id, x, y, touch, before: active.map(item => item.id) }

@@ -1,12 +1,18 @@
 import { useWorkspaceDatabase } from '../data/sync-workspace'
 import type { OrbitEvent } from '../data/models'
 import { createOrbitRepository } from '../data/orbit'
+import { taskBlock } from '../utils/work-block'
 import { tokyoToday } from '../utils/orbit-dates'
 
 export function useOrbitEvents() {
   const database = useWorkspaceDatabase()
   const syncEpoch = useState('sync-workspace-epoch', () => 0)
-  const events = useState<OrbitEvent[]>('orbit-events', () => [])
+  const savedEvents = useState<OrbitEvent[]>('orbit-events', () => [])
+  const tasks = useShredder()
+  const events = computed(() => [
+    ...savedEvents.value,
+    ...tasks.data.value.tasks.map(taskBlock).filter((block): block is OrbitEvent => !!block),
+  ])
   const status = useState<'loading' | 'ready' | 'error'>('orbit-status', () => 'loading')
   const today = ref(tokyoToday())
   let channel: BroadcastChannel | undefined
@@ -18,11 +24,11 @@ export function useOrbitEvents() {
     try {
       const latest = await createOrbitRepository(database()).list()
       if (request !== current) return
-      events.value = latest
+      savedEvents.value = latest
       status.value = 'ready'
     } catch {
       if (request === current) {
-        if (syncEpoch.value) events.value = []
+        if (syncEpoch.value) savedEvents.value = []
         status.value = 'error'
       }
     }
@@ -68,5 +74,5 @@ export function useOrbitEvents() {
     document.removeEventListener('visibilitychange', reloadVisible)
   })
 
-  return { events: readonly(events), status: readonly(status), today: readonly(today), refresh, saved }
+  return { events: readonly(events), tasks, status: readonly(status), today: readonly(today), refresh, saved }
 }

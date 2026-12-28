@@ -143,7 +143,7 @@ const memo = computed({
           @keydown="onTitleKeydown"
         />
       </label>
-      <ShredderChecks :task="task" :store="store" />
+      <ShredderChecks :parent="task" :change="action => store.perform(repo => repo.changeShred(task.id, action))" />
       <div class="shredder-memo">
         <label class="sr-only" :for="desktop ? 'desktop-notes' : 'shredder-task-memo'">{{ t('memo') }}</label>
         <div :class="{ 'desk-note-box': desktop }">

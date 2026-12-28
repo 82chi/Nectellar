@@ -178,3 +178,15 @@ test('manual task order persists across reconnect, keeps filtered rows in place 
   assert.deepEqual(fresh.tasks.map(row => row.updatedAt), original.tasks.map(row => row.updatedAt))
   await assert.rejects(repo.reorder(ids, [...ids].reverse()), TaskConflict)
 })
+
+test('dated tasks sort by distance from today, retain ties and cannot be dragged', async () => {
+  const f = fixture()
+  const repo = f.connect()
+  for (const date of ['2026-11-29', '2026-11-23', '2026-11-22', '2026-11-23', null]) {
+    await repo.add(String(date), date ? { date, time: null } : null)
+  }
+  const { tasks } = await repo.list()
+  const ids = taskRows(tasks, [], '', f.time()).map(row => row.id)
+  assert.deepEqual(ids, ['test-2','test-4','test-3','test-1','test-5'])
+  await assert.rejects(repo.reorder(ids, [...ids].reverse()), TaskConflict)
+})

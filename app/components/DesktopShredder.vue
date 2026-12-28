@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { ListTodo, Plus } from '@lucide/vue'
+import { workBlock } from '../utils/work-block'
 import { nextTaskStatus, taskRows } from '../utils/shredder'
 import type { ShredderTask } from '../data/models'
 import type { TaskNotice } from '../composables/useShredder'
 
 const tasks = useShredder()
 const { t } = useShredderText()
-const selected = ref<string>()
+const selected = useState<string | undefined>('desktop-selected-task', () => undefined)
 const adding = ref(false)
 const newTitle = ref('')
+const newDate = ref('')
 const entry = useTemplateRef('entry')
 const error = ref<TaskNotice | null>(null)
 const saving = ref(false)
@@ -42,9 +44,10 @@ async function update(task: ShredderTask, action: 'cycle' | 'star' | 'undo') {
 async function add() {
   if (!newTitle.value.trim() || saving.value) return
   saving.value = true
-  error.value = await tasks.perform(repo => repo.add(newTitle.value, null))
+  error.value = await tasks.perform(repo => repo.add(newTitle.value, workBlock(newTitle.value.trim()) && newDate.value ? { date: newDate.value, time: null } : null))
   if (!error.value) {
     newTitle.value = ''
+    newDate.value = ''
     adding.value = false
   }
   saving.value = false
@@ -76,6 +79,7 @@ const { displayRows, rowStyle, grabbed, ghost, mouseDown, touchStart, contextMen
     <form v-if="adding" class="desk-add" @submit.prevent="add">
       <input ref="entry" v-model="newTitle" type="text" :placeholder="t('addPlaceholder')" :aria-label="t('title')"
         :readonly="saving" @keydown.esc="adding = false">
+      <input v-if="workBlock(newTitle.trim())" v-model="newDate" type="date" :aria-label="t('dueDate')">
       <button class="text-control" type="submit" :disabled="saving || !newTitle.trim()">{{ t('save') }}</button>
     </form>
     <p v-if="error || tasks.status.value === 'error'" role="alert" class="form-error">{{ t(error ?? 'loadError') }}</p>

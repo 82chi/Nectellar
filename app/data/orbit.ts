@@ -1,3 +1,5 @@
+import { changeItems, workBlock } from '../utils/work-block.ts'
+import type { ShredAction } from '../utils/work-block.ts'
 import type { OrbitEvent } from './models'
 import type { createNectellarDatabase } from './database'
 import { addDays, dayDistance, isDateKey } from '../utils/orbit-dates.ts'
@@ -19,6 +21,8 @@ export class OrbitValidationError extends Error {
 }
 
 function validatedInput<Input extends OrbitInput>(input: Input): Input {
+  const range = workBlock(input.title.trim())
+  if (range) input = { ...input, ...range, endDate: input.startDate, allDay: false }
   const issue = orbitInputIssue(input)
   if (issue) throw new OrbitValidationError(issue)
   return { ...input, title: input.title.trim() }
@@ -38,7 +42,10 @@ function validatedEvent(event: OrbitEvent): OrbitEvent {
 }
 
 function requireSnapshot(current: OrbitEvent | undefined, expected: OrbitEvent) {
-  if (!current || (Object.keys(expected) as (keyof OrbitEvent)[]).some(key => current[key] !== expected[key])) {
+  const changed = (key: keyof OrbitEvent) => key === 'shreds'
+    ? JSON.stringify(current?.shreds) !== JSON.stringify(expected.shreds)
+    : current?.[key] !== expected[key]
+  if (expected.sourceTaskId || !current || (Object.keys(expected) as (keyof OrbitEvent)[]).some(changed)) {
     throw new OrbitConflict('The event was edited or deleted')
   }
 }
@@ -68,9 +75,18 @@ export function createOrbitRepository(
       await database.mutateRecord('orbitEvents', event.id, () => [{ kind: 'add', record: event }])
       return event
     },
+    async changeShred(expected: OrbitEvent, action: ShredAction) {
+      if (expected.sourceTaskId || !workBlock(expected.title)) throw new OrbitConflict()
+      await database.mutateRecord('orbitEvents', expected.id, current => {
+        requireSnapshot(current, expected)
+        const shreds = changeItems(expected, action, newId)
+        const updatedAt = new Date(Math.max(now().getTime(), Date.parse(expected.updatedAt) + 1)).toISOString()
+        return [{ kind: 'put', record: { ...expected, shreds, updatedAt } }]
+      })
+    },
     async update(expected: OrbitEvent, input: OrbitInput) {
       const updatedAt = new Date(Math.max(now().getTime(), Date.parse(expected.updatedAt) + 1)).toISOString()
-      const updated = validatedEvent({ ...input, id: expected.id, createdAt: expected.createdAt, updatedAt })
+      const updated = validatedEvent({ ...input, shreds: expected.shreds, id: expected.id, createdAt: expected.createdAt, updatedAt })
       await database.mutateRecord('orbitEvents', expected.id, current => {
         requireSnapshot(current, expected)
         return [{ kind: 'put', record: updated }]
@@ -84,6 +100,7 @@ export function createOrbitRepository(
       })
     },
     async duplicate(expected: OrbitEvent, dates: readonly string[]) {
+      if (expected.sourceTaskId) throw new OrbitConflict()
       const selected = [...new Set(dates)].sort()
       if (!selected.length || selected.some(date => !isDateKey(date) || date === expected.startDate)) {
         throw new OrbitValidationError('date')

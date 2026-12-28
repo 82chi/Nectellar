@@ -4,7 +4,7 @@ import { copyMessages } from '../i18n/copy.ts'
 import { ja as orbitJa, en as orbitEn } from '../i18n/orbit.ts'
 import { ja as taskJa, en as taskEn } from '../i18n/shredder.ts'
 import { addDays, compareEvents, isDateKey, lastOccupiedDay } from './orbit-dates.ts'
-import { activeTasks } from './shredder.ts'
+import { activeTasks, byDate } from './shredder.ts'
 
 export interface CopyDateRange {
   start: string
@@ -49,7 +49,7 @@ export function orbitCopyText(events: readonly OrbitEvent[], language: Language,
 export function shredderCopyText(tasks: readonly ShredderTask[], language: Language): string {
   const copy = copyMessages[language]
   const labels = language === 'ja' ? taskJa : taskEn
-  const entries = activeTasks(uniqueRecords(tasks).filter(task => task.status === 'open' || task.status === 'inProgress'))
+  const entries = byDate(activeTasks(uniqueRecords(tasks)), Date.now())
     .map(task => {
       const due = task.due ? [task.due.date, task.due.time].filter(Boolean).join(' ') : copy.unset
       const fields = ['■ ' + line(task.title), copy.status + labels[task.status], copy.due + due]

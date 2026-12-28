@@ -68,9 +68,9 @@ test('Shredder copies active tasks in the native sort order with due times and S
   const result = shredderCopyText(tasks, 'en')
   assert.equal(result, [
     'Shredder Tasks', 'Scope: Not started and in progress', '',
-    '■ Starred', 'Status: In progress', 'Due: Not set', 'Star: Yes', 'Notes:', 'First line', '', 'Second line', '',
     '■ Timed', 'Status: Not started', 'Due: 2026-12-01 09:25', '',
     '■ Date only', 'Status: Not started', 'Due: 2026-12-01', '',
+    '■ Starred', 'Status: In progress', 'Due: Not set', 'Star: Yes', 'Notes:', 'First line', '', 'Second line', '',
     '■ No deadline', 'Status: Not started', 'Due: Not set',
   ].join('\n'))
   assert.match(shredderCopyText(tasks, 'ja'), /状態：進行中\n期限：未設定\nStar：あり\nメモ：\nFirst line\n\nSecond line/)

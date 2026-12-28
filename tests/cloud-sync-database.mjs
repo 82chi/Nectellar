@@ -78,6 +78,17 @@ test('full sync on a disposable PostgreSQL database', async () => {
     assert.deepEqual(kept.shreds, checks)
     assert.equal(kept.memo, localTask.memo)
     assert.equal(kept.status, localTask.status)
+    const event = { id: 'work', title: 'W1900-2300', startDate: '2026-12-01', endDate: '2026-12-01',
+      allDay:false, startTime:'19:00', endTime:'23:00', color:'blue', memo:'Keep', createdAt:at, updatedAt:at }
+    const shreds = [{ id: 'item', title:'Study', completed:false, startTime:'19:00', endTime:'20:00' }]
+    const payload = { id:event.id, revision:'0', value:{kind:'orbit',event:{...event,shreds}} }
+    await write(recordOwner,'orbit.record',payload)
+    await assert.rejects(write(b,'orbit.record',{...payload,revision:'1'}),code('PT409'))
+    await write(recordOwner,'orbit.record',{...payload,revision:'1',value:{kind:'orbit',event}})
+    const fetched = (await read(recordOwner)).data.orbit.events[0]
+    assert.deepEqual(fetched.shreds, shreds)
+    assert.equal(fetched.memo, event.memo)
+    assert.equal((await read(b)).data.orbit.events.length,0)
     const order = { revision:'0', ids:[localTask.id] }
     const orderId = randomUUID()
     const orderArgs = ['task.order',orderId,JSON.stringify(order)]

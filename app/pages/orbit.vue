@@ -3,6 +3,7 @@ import { Plus, X } from '@lucide/vue'
 import type { OrbitEvent } from '../data/models'
 import { eventsOn, monthStart, tokyoToday } from '../utils/orbit-dates'
 
+import { workBlock } from '../utils/work-block'
 import { copyMessages } from '../i18n/copy'
 
 const orbit = useOrbitEvents()
@@ -10,6 +11,10 @@ const { preferences } = usePreferences()
 const copyLabel = computed(() => copyMessages[preferences.value.language].events)
 const { t, format, count } = useOrbitText()
 const selected = ref(orbit.today.value)
+const view = ref<'month' | 'day' | 'week'>('month')
+const hasWork = computed(() => orbit.events.value.some(event => workBlock(event.title)))
+const ja = computed(() => preferences.value.language === 'ja')
+watch(hasWork, present => { if (!present) view.value = 'month' })
 const month = ref(monthStart(selected.value))
 const selection = computed(() => eventsOn(orbit.events.value, selected.value))
 const dialog = shallowRef<{ event?: OrbitEvent } | null>(null)
@@ -71,11 +76,18 @@ async function closeEvent(saved = false) {
   <main id="main-content" ref="orbitPage" class="home orbit-page" tabindex="-1" :style="{ '--orbit-preview-rows': previewLimit ?? 1 }">
     <div class="orbit-heading">
       <h1 class="section-name"><NuxtLink to="/?heavyMellow=open">ORBiT</NuxtLink></h1>
-      <CopyTextAction :label="copyLabel" :disabled="orbit.status.value !== 'ready'" v-slot="{ copy, pending }">
+      <select v-if="hasWork" v-model="view" class="orbit-view" :aria-label="ja ? '表示期間' : 'Calendar view'">
+        <option value="month">{{ ja ? '月' : 'Month' }}</option>
+        <option value="week">{{ ja ? '週' : 'Week' }}</option>
+        <option value="day">{{ ja ? '日' : 'Day' }}</option>
+      </select>
+      <CopyTextAction :label="copyLabel"  :disabled="orbit.status.value !== 'ready'" v-slot="{ copy, pending }">
         <OrbitCopyOptions :month="month" :today="orbit.today.value" :events="orbit.events.value" :copy="copy" :pending="pending" />
       </CopyTextAction>
     </div>
-    <OrbitMonthGrid
+    <OrbitWorkTimeline v-if="view !== 'month'" :view="view" :date="selected" :events="orbit.events.value"
+      @move="select" @event="showEvent" />
+    <OrbitMonthGrid v-else
       :month="month"
       :today="orbit.today.value"
       :selected="[selected]"
@@ -86,7 +98,7 @@ async function closeEvent(saved = false) {
       @event="showEvent"
       @overflow="showDay"
     />
-    <section class="orbit-day-agenda" aria-labelledby="orbit-day-heading">
+    <section v-if="view === 'month'" class="orbit-day-agenda" aria-labelledby="orbit-day-heading">
       <div class="orbit-agenda-heading">
         <div>
           <h2 id="orbit-day-heading">{{ dayLabel }}</h2>
@@ -122,7 +134,8 @@ async function closeEvent(saved = false) {
     </dialog>
     <OrbitEventDialog
       v-if="dialog"
-      :event="dialog.event"
+      :event="dialog.event && orbit.events.value.find(item => item.id === dialog?.event?.id)"
+      :tasks="orbit.tasks" @changed="orbit.saved()"
       :date="selected"
       :today="orbit.today.value"
       @close="closeEvent()"

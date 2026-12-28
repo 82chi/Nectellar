@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { workBlock } from '../utils/work-block'
+import type { ShredAction } from '../utils/work-block'
+import type { useShredder, TaskNotice } from '../composables/useShredder'
 import { CalendarDays, ChevronDown, Ellipsis, X } from '@lucide/vue'
 import { useWorkspaceDatabase } from '../data/sync-workspace'
 import type { OrbitEvent } from '../data/models'
@@ -7,8 +10,8 @@ import type { OrbitInput, OrbitInputIssue } from '../data/orbit'
 import type { OrbitMessage } from '../i18n/orbit'
 import { isDateKey, monthStart } from '../utils/orbit-dates'
 
-const props = defineProps<{ event?: OrbitEvent; slot?: Pick<OrbitInput, 'startDate' | 'endDate' | 'startTime' | 'endTime'>; date: string; today: string }>()
-const emit = defineEmits<{ close: []; saved: []; conflict: [] }>()
+const props = defineProps<{ tasks: ReturnType<typeof useShredder>; event?: OrbitEvent; slot?: Pick<OrbitInput, 'startDate' | 'endDate' | 'startTime' | 'endTime'>; date: string; today: string }>()
+const emit = defineEmits<{ changed: []; close: []; saved: []; conflict: [] }>()
 const { t, format, time } = useOrbitText()
 const dialog = useTemplateRef('eventDialog')
 const heading = useTemplateRef('dialogHeading')
@@ -83,6 +86,7 @@ async function closeDatePicker(apply = false) {
   if (apply) {
     if (!picker.selected) return
     draft[picker.field] = picker.selected
+    if (titleRange.value) draft.endDate = picker.selected
     error.value = null
     if (picker.field === 'startDate' && draft.endDate < draft.startDate) {
       draft.endDate = ''
@@ -184,6 +188,27 @@ async function persist(operation: () => Promise<unknown>) {
 }
 
 const database = useWorkspaceDatabase()
+const titleRange = computed(() => workBlock(draft.title.trim()))
+watch(titleRange, range => {
+  if (!range) return
+  Object.assign(draft, range, { allDay: false, endDate: draft.startDate })
+})
+const work = computed(() => props.event && workBlock(props.event.title))
+async function changeShred(action: ShredAction): Promise<TaskNotice | null> {
+  const event = props.event
+  if (!event) return 'saveError'
+  if (event.sourceTaskId) {
+    const id = event.sourceTaskId
+    return props.tasks.perform(repo => repo.changeShred(id, action))
+  }
+  try {
+    await createOrbitRepository(database()).changeShred(event, action)
+    emit('changed')
+    return null
+  } catch (error) {
+    return error instanceof OrbitConflict ? 'conflict' : 'saveError'
+  }
+}
 
 function save() {
   if (datePicker.value || !draft.endDate) return
@@ -212,16 +237,19 @@ function remove() {
 </script>
 
 <template>
-  <dialog ref="eventDialog" class="settings-dialog orbit-dialog" :class="{ 'orbit-dialog--form': mode === 'edit' }" aria-labelledby="orbit-dialog-heading" @cancel.prevent="dismiss">
+  <dialog ref="eventDialog" class="settings-dialog orbit-dialog" :class="{ 'orbit-dialog--form': mode === 'edit', 'orbit-dialog--work': mode === 'detail' && work }" aria-labelledby="orbit-dialog-heading" @cancel.prevent="dismiss">
     <div class="orbit-dialog-content">
       <div class="orbit-dialog-header">
         <h2 id="orbit-dialog-heading" ref="dialogHeading" tabindex="-1" autofocus>{{ title }}</h2>
         <details v-if="mode === 'detail' && event" class="orbit-menu">
           <summary class="round-control" :aria-label="t('actions')"><Ellipsis aria-hidden="true" /></summary>
-          <div class="orbit-menu-panel">
+          <div v-if="!event.sourceTaskId" class="orbit-menu-panel">
             <button type="button" @click="mode = 'duplicate'">{{ t('copyEvent') }}</button>
             <button type="button" @click="mode = 'edit'">{{ t('edit') }}</button>
             <button type="button" class="orbit-danger" @click="mode = 'delete'">{{ t('delete') }}</button>
+          </div>
+          <div v-else class="orbit-menu-panel">
+            <button type="button" @click="dismiss">{{ t('close') }}</button>
           </div>
         </details>
         <button class="round-control" type="button" :aria-label="t('close')" :disabled="saving" @click="dismiss"><X aria-hidden="true" /></button>
@@ -235,7 +263,8 @@ function remove() {
           <dt>{{ t('time') }}</dt><dd>{{ time(event) }}</dd>
           <dt>{{ t('color') }}</dt><dd>{{ t(event.color) }}</dd>
         </dl>
-        <div v-if="event.memo" class="orbit-memo">
+        <ShredderChecks v-if="work" :parent="event" :change="changeShred" />
+        <div v-else-if="event.memo" class="orbit-memo">
           <h4>{{ t('memo') }}</h4>
           <p>{{ event.memo }}</p>
         </div>
@@ -258,6 +287,7 @@ function remove() {
             <label class="orbit-field">
               {{ t('title') }}
               <input v-model="draft.title" name="title" required>
+              <small v-if="titleRange">{{ titleRange.startTime }}–{{ titleRange.endTime }}</small>
             </label>
             <div class="orbit-form-pair">
               <div class="orbit-field">
@@ -272,18 +302,19 @@ function remove() {
                 <button
                   ref="endDateButton" class="orbit-date-input" type="button" name="endDate"
                   aria-labelledby="orbit-end-date-label orbit-end-date-value"
+                  :disabled="!!titleRange"
                   :aria-describedby="draft.endDate ? undefined : 'orbit-end-date-error'"
                   @click="openDatePicker('endDate')"
                 ><CalendarDays aria-hidden="true" /><span id="orbit-end-date-value">{{ shortDate(draft.endDate) || t('chooseEndDate') }}</span></button>
               </div>
             </div>
             <p v-if="!draft.endDate" id="orbit-end-date-error" class="form-error" role="status">{{ t('invalidDateOrder') }}</p>
-            <label class="orbit-all-day">
+            <label v-if="!titleRange" class="orbit-all-day">
               {{ t('allDay') }}
               <input v-model="draft.allDay" class="sr-only" type="checkbox" role="switch">
               <span class="orbit-switch" aria-hidden="true" />
             </label>
-            <div v-if="!draft.allDay" class="orbit-form-pair">
+            <div v-if="!titleRange && !draft.allDay" class="orbit-form-pair">
               <label class="orbit-field">
                 {{ t('startTime') }}
                 <span class="orbit-time-input">
@@ -314,7 +345,7 @@ function remove() {
                 </label>
               </div>
             </fieldset>
-            <label class="orbit-field">
+            <label v-if="!titleRange" class="orbit-field">
               {{ t('memo') }} ({{ t('optional') }})
               <textarea v-model="draft.memo" name="memo" rows="2" />
             </label>

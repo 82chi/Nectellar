@@ -150,3 +150,33 @@ test('a failed batch rolls back, and changed or deleted sources never yield part
   await assert.rejects(a.duplicate(updated, ['2026-12-01', '2026-12-02']), OrbitConflict)
   assert.deepEqual(await a.list(), [])
 })
+
+test('W blocks use strict same-day titles and remain projections of their parent task', async () => {
+  const { workBlock, taskBlock } = await import('../app/utils/work-block.ts')
+  for (const title of ['W2400-2500', 'W2300-0100', 'W1800-1800', 'W1960-2300', 'W1900-2300 extra', '日勤', '夜勤']) {
+    assert.equal(workBlock(title), undefined)
+  }
+  const title = 'W1900-2300'
+  const task = { id: 'A', title, due: null, createdAt: now().toISOString(), updatedAt: now().toISOString(),
+    currentCompletionId: null, deletedAt: null, status: 'open' as const, starred: false, memo: 'Notes' }
+  assert.equal(taskBlock(task), undefined)
+  const block = taskBlock({ ...task, due: { date: input.startDate, time: '09:00' } })!
+  assert.equal(block.startTime, '19:00')
+  assert.equal(block.endTime, '23:00')
+  assert.equal(block.sourceTaskId, task.id)
+  assert.equal(block.memo, '')
+  const repo = fixture().connect()
+  const direct = await repo.add({ ...input, title })
+  assert.equal(direct.endDate, direct.startDate)
+  assert.equal(direct.allDay, false)
+  for (const [startTime, endTime] of [['18:59','20:00'], ['22:00','22:00'], ['22:00','23:01']]) {
+    await assert.rejects(repo.changeShred(direct, { title: 'Exercise', startTime, endTime }))
+  }
+  await repo.changeShred(direct, { title:'Exercise', startTime:'22:15', endTime:'23:00' })
+  const saved = (await repo.list())[0]!
+  assert.equal(saved.memo, input.memo)
+  assert.equal(saved.shreds?.[0]?.startTime, '22:15')
+  await repo.changeShred(saved, { id: saved.shreds![0]!.id, completed: true })
+  assert.equal((await repo.list())[0]?.shreds?.[0]?.completed, true)
+  await assert.rejects(repo.update(block, input), OrbitConflict)
+})

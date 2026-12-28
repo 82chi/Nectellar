@@ -1,4 +1,6 @@
 export interface OrbitEvent {
+  shreds?: readonly Shred[]
+  sourceTaskId?: string
   id: string
   title: string
   startDate: string
@@ -16,6 +18,8 @@ export type TaskStatus = 'open' | 'inProgress' | 'completed'
 export type ActiveTaskStatus = Exclude<TaskStatus, 'completed'>
 
 export interface Shred {
+  startTime?: string
+  endTime?: string
   id: string
   title: string
   completed: boolean

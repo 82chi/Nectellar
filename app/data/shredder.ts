@@ -1,3 +1,5 @@
+import { changeItems } from '../utils/work-block.ts'
+import type { ShredAction } from '../utils/work-block.ts'
 import type { ShredderTask, ShredderHistoryEvent } from './models'
 import type { createNectellarDatabase } from './database'
 import { isDateKey } from '../utils/orbit-dates.ts'
@@ -65,7 +67,9 @@ export function createShredderRepository(
     list: () => database.readTaskSnapshot(),
     async reorder(before: string[], after: string[]) {
       await database.reorderTasks(tasks => {
-        const ids = activeTasks(tasks).map(task => task.id)
+        const active = activeTasks(tasks)
+        if (active.some(task => task.due && before.includes(task.id))) throw new TaskConflict()
+        const ids = active.map(task => task.id)
         const included = new Set(before)
         const visible = ids.filter(id => included.has(id))
         if (visible.length !== before.length || visible.some((id, i) => id !== before[i])
@@ -84,20 +88,10 @@ export function createShredderRepository(
         return { task: { ...fields, id, createdAt: at, updatedAt: at, currentCompletionId: null, deletedAt: null } }
       })
     },
-    async changeShred(taskId: string, action: { title: string } | { id: string; completed: boolean }) {
+    async changeShred(taskId: string, action: ShredAction) {
       await database.mutateTask(taskId, current => {
         if (!current || current.deletedAt) throw new TaskConflict()
-        const items = current.shreds ?? []
-        let shreds
-        if ('title' in action) {
-          const title = action.title.trim()
-          if (!title || title.length > 500 || items.length >= 200) throw new TaskValidationError('invalidTask')
-          shreds = [...items, { id: newId(), title, completed: false }]
-        } else {
-          const found = items.find(item => item.id === action.id)
-          if (!found || found.completed === action.completed) throw new TaskConflict()
-          shreds = items.map(item => item.id === action.id ? { ...item, completed: action.completed } : item)
-        }
+        const shreds = changeItems(current, action, newId)
         return { task: { ...current, shreds, updatedAt: updatedAt(current) } }
       })
     },

@@ -1,5 +1,5 @@
 import type { ShredderHistoryEvent, ShredderTask } from '../data/models'
-import { tokyoToday } from './orbit-dates.ts'
+import { dayDistance, tokyoToday } from './orbit-dates.ts'
 
 export const undoDuration = 3000
 export const taskStatuses = ['open', 'inProgress', 'completed'] as const
@@ -26,6 +26,12 @@ export function undoAvailable(task: ShredderTask, event: ShredderHistoryEvent | 
     && now < Date.parse(event.occurredAt) + undoDuration
 }
 
+export function byDate(tasks: ShredderTask[], now: number) {
+  const today = tokyoToday(new Date(now))
+  const distance = (task: ShredderTask) => task.due ? Math.abs(dayDistance(today, task.due.date)) : Infinity
+  return tasks.sort(compareTasks).sort((left, right) => distance(left) - distance(right))
+}
+
 export function activeTasks(tasks: readonly ShredderTask[]) {
   return tasks.filter(task => !task.deletedAt && task.status !== 'completed').sort(compareTasks)
 }
@@ -42,9 +48,9 @@ export function taskRows(
 ) {
   const events = new Map(history.map(event => [event.id, event]))
   const search = searchKey(query)
-  return tasks.filter(task => !task.deletedAt
+  return byDate(tasks.filter(task => !task.deletedAt
     && (task.status !== 'completed' || undoAvailable(task, events.get(task.currentCompletionId ?? ''), now))
-    && searchKey(task.title).includes(search)).sort(compareTasks)
+    && searchKey(task.title).includes(search)), now)
 }
 
 type Completion = Extract<ShredderHistoryEvent, { kind: 'completed' }>
