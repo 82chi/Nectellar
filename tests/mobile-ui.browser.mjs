@@ -263,10 +263,32 @@ async function scenario(width, height, language, theme) {
     await form.locator('[name="title"]').fill('Edited event')
     await form.locator('[type="submit"]').click()
     await fullDay.getByRole('button', { name: /Edited event/ }).click()
+    const sourceDetails = await dialog.locator('.orbit-detail').innerText()
+    await choose(0)
+    await dialog.locator('[data-orbit-date="2026-01-22"]').click()
+    await dialog.locator('.dialog-actions button').first().click()
+    assert.equal(await dialog.locator('.orbit-detail').innerText(),sourceDetails)
+    const events = () => page.evaluate(() => new Promise((resolve,reject) => {
+      const db = indexedDB.open('nectellar')
+      db.onsuccess = () => {
+        const query = db.result.transaction('orbitEvents').objectStore('orbitEvents').getAll()
+        query.onsuccess = () => { db.result.close(); resolve(query.result.filter(row => row.title === 'Edited event')) }
+        query.onerror = reject
+      }
+      db.onerror = reject
+    }))
+    const original = await events()
+    assert.equal(original.length, 1)
     await choose(0)
     await dialog.locator('[data-orbit-date="2026-01-22"]').click()
     await dialog.locator('.dialog-actions button').last().click()
     await fullDay.getByRole('button', { name: /Edited event/ }).click()
+    const copies = await events()
+    assert.equal(copies.length, 2)
+    assert.deepEqual(copies.find(row => row.id === original[0].id), original[0])
+    const copied = copies.find(row => row.id !== original[0].id)
+    assert.equal(copied.startDate, '2026-01-22')
+    for (const key of ['title','startTime','endTime','memo','color','allDay']) assert.equal(copied[key], original[0][key])
     await choose(2)
     await dialog.locator('.dialog-actions button').last().click()
     await dialog.waitFor({ state: 'hidden' })

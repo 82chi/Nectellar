@@ -21,7 +21,7 @@ function content(record: WorkspaceRecord | null) {
   if (!record) return null
   if (record.kind === 'orbit') return canonical(record.event)
   return canonical({
-    task: { ...record.task, memo: record.task.memo ?? '' },
+    task: { ...record.task, memo: record.task.memo ?? '', shreds: record.task.shreds ?? [] },
     history: record.history.map(row => {
       const { undoUntil: _, ...event } = row as typeof row & {undoUntil?: string}
       return event

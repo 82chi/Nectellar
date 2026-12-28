@@ -9,6 +9,7 @@ const props = defineProps<{
   today: string
   selected: readonly string[]
   events?: readonly OrbitEvent[]
+  hideControls?: boolean
   blockedDate?: string
   range?: { start: string; end: string }
 }>()
@@ -62,7 +63,7 @@ function dateLabel(date: string) {
 
 <template>
   <div class="orbit-month" :class="{ 'orbit-picker': !events, 'orbit-picker--range': range }">
-    <div class="orbit-month-controls">
+    <div v-if="!hideControls" class="orbit-month-controls">
       <button class="round-control" type="button" :aria-label="t('previousMonth')" @click="move(-1)"><ChevronLeft aria-hidden="true" /></button>
       <h2 aria-live="polite">{{ format(month, { year: 'numeric', month: 'long' }) }}</h2>
       <button class="round-control" type="button" :aria-label="t('nextMonth')" @click="move(1)"><ChevronRight aria-hidden="true" /></button>

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from '@lucide/vue'
-import { addDays, eventsOn, monthStart, tokyoToday } from '../utils/orbit-dates'
+import { addDays, eventsOn, monthStart, shiftMonth, tokyoToday } from '../utils/orbit-dates'
 import { clock, dayLayout, dayMinutes, dragOffset, reschedule, slot, step } from '../utils/orbit-timeline'
 import { createOrbitRepository, OrbitConflict } from '../data/orbit'
 import type { OrbitEvent } from '../data/models'
 import { useWorkspaceDatabase } from '../data/sync-workspace'
+
+import { copyMessages } from '../i18n/copy'
 
 const orbit = useOrbitEvents()
 const database = useWorkspaceDatabase()
@@ -19,6 +21,7 @@ const days = computed(() => {
   return Array.from({ length: 7 }, (_, i) => addDays(selected.value, i - (weekday + 6) % 7))
 })
 const range = computed(() => {
+  if (view.value === 'month') return format(selected.value, { year: 'numeric', month: 'long' })
   const options = { month: 'short', day: 'numeric' } as const
   const first = format(days.value[0]!, options)
   const last = days.value.at(-1)!
@@ -73,7 +76,9 @@ watch(view, (next, previous) => {
 })
 function navigate(direction: number) {
   cancel()
-  selected.value = addDays(selected.value, direction * days.value.length)
+  selected.value = view.value === 'month'
+    ? shiftMonth(monthStart(selected.value), direction)
+    : addDays(selected.value, direction * days.value.length)
 }
 function openEvent(event: OrbitEvent) { dialog.value = { event } }
 function openDay(date: string) { selected.value = date; view.value = 'day' }
@@ -166,24 +171,27 @@ function position(start: number, finish: number, lane = 0, lanes = 1) {
   <section class="desk-orbit" aria-label="ORBiT">
     <div class="desk-toolbar">
       <h2 class="section-name"><CalendarDays aria-hidden="true" />ORBiT</h2>
-      <strong v-if="view !== 'month'" class="desk-dates">{{ range }}</strong>
+      <div class="desk-date-group">
+        <button type="button" class="round-control" :aria-label="ja ? '前へ' : 'Previous'" @click="navigate(-1)"><ChevronLeft /></button>
+        <strong class="desk-dates" aria-live="polite">{{ range }}</strong>
+        <button type="button" class="round-control" :aria-label="ja ? '次へ' : 'Next'" @click="navigate(1)"><ChevronRight /></button>
+      </div>
       <div class="desk-controls">
-        <template v-if="view !== 'month'">
-          <button type="button" class="round-control" :aria-label="ja ? '前へ' : 'Previous'" @click="navigate(-1)"><ChevronLeft /></button>
-          <button type="button" class="round-control" :aria-label="ja ? '次へ' : 'Next'" @click="navigate(1)"><ChevronRight /></button>
-          <button type="button" class="text-control" @click="selected = today">{{ t('today') }}</button>
-        </template>
+        <button type="button" class="text-control" @click="selected = today">{{ t('today') }}</button>
         <select v-model="view" :aria-label="ja ? '表示期間' : 'Calendar view'">
           <option value="week">{{ ja ? '週' : 'Week' }}</option>
           <option value="day">{{ ja ? '日' : 'Day' }}</option>
           <option value="month">{{ ja ? '月' : 'Month' }}</option>
         </select>
+        <CopyTextAction :label="copyMessages[preferences.language].events" :disabled="orbit.status.value !== 'ready'" v-slot="{ copy, pending }">
+          <OrbitCopyOptions :month="monthStart(selected)" :today="today" :events="orbit.events.value" :copy="copy" :pending="pending" />
+        </CopyTextAction>
         <button type="button" class="round-control" :aria-label="t('add')" :disabled="saving || orbit.status.value !== 'ready'" @click="dialog = {}"><Plus /></button>
       </div>
     </div>
     <p v-if="error || orbit.status.value === 'error'" role="alert" class="form-error">{{ error || t('loadError') }}</p>
     <template v-if="view === 'month'">
-      <OrbitMonthGrid :month="monthStart(selected)" :today="today" :selected="[selected]" :events="orbit.events.value"
+      <OrbitMonthGrid hide-controls :month="monthStart(selected)" :today="today" :selected="[selected]" :events="orbit.events.value"
         @move="selected = $event" @today="selected = today" @select="selected = $event" @event="openEvent" @overflow="openDay" />
       <OrbitAgenda :events="eventsOn(orbit.events.value, selected)" interactive @select="openEvent" />
     </template>

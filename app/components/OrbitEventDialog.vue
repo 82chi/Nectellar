@@ -145,6 +145,10 @@ function cancelMode() {
     if (mode.value === 'edit') {
       Object.assign(draft, initial, { startTime: initial.startTime ?? '', endTime: initial.endTime ?? '' })
     }
+    if (mode.value === 'duplicate' && props.event) {
+      copyDates.value = []
+      copyMonth.value = monthStart(props.event.startDate)
+    }
     mode.value = 'detail'
   }
 }
@@ -215,7 +219,7 @@ function remove() {
         <details v-if="mode === 'detail' && event" class="orbit-menu">
           <summary class="round-control" :aria-label="t('actions')"><Ellipsis aria-hidden="true" /></summary>
           <div class="orbit-menu-panel">
-            <button type="button" @click="mode = 'duplicate'">{{ t('duplicate') }}</button>
+            <button type="button" @click="mode = 'duplicate'">{{ t('copyEvent') }}</button>
             <button type="button" @click="mode = 'edit'">{{ t('edit') }}</button>
             <button type="button" class="orbit-danger" @click="mode = 'delete'">{{ t('delete') }}</button>
           </div>

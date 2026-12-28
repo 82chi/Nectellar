@@ -67,6 +67,17 @@ test('full sync on a disposable PostgreSQL database', async () => {
     assert.equal(imported.tasks[0].currentCompletionId,completion.id)
     assert.equal(imported.tasks[0].memo,localTask.memo)
     assert.equal(imported.history.length,1)
+    const checks = [{ id:'line', title:'Follow up', completed:true }]
+    const changed = { ...taskPayload, revision:'1', value:{...taskPayload.value, task:{...localTask, shreds:checks}} }
+    await assert.rejects(write(b, 'task.record', changed), code('PT409'))
+    await assert.rejects(write(recordOwner, 'task.record', {...changed, value:{...changed.value,
+      task:{...localTask, shreds:[...checks, ...checks]}}}), code('23514'))
+    await write(recordOwner,'task.record',changed)
+    await write(recordOwner,'task.record',{...taskPayload, revision:'2'})
+    const kept = (await read(recordOwner)).data.shredder.tasks[0]
+    assert.deepEqual(kept.shreds, checks)
+    assert.equal(kept.memo, localTask.memo)
+    assert.equal(kept.status, localTask.status)
     const order = { revision:'0', ids:[localTask.id] }
     const orderId = randomUUID()
     const orderArgs = ['task.order',orderId,JSON.stringify(order)]
@@ -80,7 +91,7 @@ test('full sync on a disposable PostgreSQL database', async () => {
     await assert.rejects(write(recordOwner,'task.order',order),code('PT409'))
     const afterOrder = await read(recordOwner,beforeOrder.cursor)
     assert.deepEqual(afterOrder.data.shredder.order,{revision:'1',ids:[localTask.id]})
-    assert.deepEqual(afterOrder.data.shredder.tasks,imported.tasks)
+    assert.deepEqual(afterOrder.data.shredder.tasks,[kept])
     assert.deepEqual(afterOrder.data.shredder.history,imported.history)
     assert.equal((await read(b)).data.shredder.order,undefined)
     assert.equal((await read(b)).data.shredder.tasks.length,0)

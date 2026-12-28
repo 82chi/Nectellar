@@ -143,8 +143,9 @@ const memo = computed({
           @keydown="onTitleKeydown"
         />
       </label>
+      <ShredderChecks :task="task" :store="store" />
       <div class="shredder-memo">
-        <label :for="desktop ? 'desktop-notes' : 'shredder-task-memo'">{{ t('memo') }}</label>
+        <label class="sr-only" :for="desktop ? 'desktop-notes' : 'shredder-task-memo'">{{ t('memo') }}</label>
         <div :class="{ 'desk-note-box': desktop }">
           <textarea
             :id="desktop ? 'desktop-notes' : 'shredder-task-memo'"

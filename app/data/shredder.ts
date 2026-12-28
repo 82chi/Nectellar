@@ -84,6 +84,23 @@ export function createShredderRepository(
         return { task: { ...fields, id, createdAt: at, updatedAt: at, currentCompletionId: null, deletedAt: null } }
       })
     },
+    async changeShred(taskId: string, action: { title: string } | { id: string; completed: boolean }) {
+      await database.mutateTask(taskId, current => {
+        if (!current || current.deletedAt) throw new TaskConflict()
+        const items = current.shreds ?? []
+        let shreds
+        if ('title' in action) {
+          const title = action.title.trim()
+          if (!title || title.length > 500 || items.length >= 200) throw new TaskValidationError('invalidTask')
+          shreds = [...items, { id: newId(), title, completed: false }]
+        } else {
+          const found = items.find(item => item.id === action.id)
+          if (!found || found.completed === action.completed) throw new TaskConflict()
+          shreds = items.map(item => item.id === action.id ? { ...item, completed: action.completed } : item)
+        }
+        return { task: { ...current, shreds, updatedAt: updatedAt(current) } }
+      })
+    },
     async updateMemo(id: string, previous: string, memo: string) {
       await database.mutateTask(id, current => {
         if (!current || current.deletedAt || (current.memo ?? '') !== previous) throw new TaskConflict()
