@@ -1,4 +1,5 @@
 import type { OrbitEvent, Shred, ShredderTask } from '../data/models'
+import { clock, minutes, step } from './orbit-timeline.ts'
 
 export function workBlock(title: string) {
   const match = /^W([01][0-9]|2[0-3])([0-5][0-9])-([01][0-9]|2[0-3])([0-5][0-9])$/.exec(title)
@@ -19,23 +20,55 @@ export function taskBlock(task: ShredderTask): OrbitEvent | undefined {
   }
 }
 
-export type ShredAction = { title: string; startTime?: string; endTime?: string } | { id: string; completed: boolean }
+type Times = { startTime?: string; endTime?: string }
+export type ShredAction = ({ title: string } & Times) | { id: string; completed: boolean; inProgress?: boolean }
+  | { id: string; times: Times }
+
+export function shredStatus(item: Shred) {
+  return item.completed ? 'completed' : item.inProgress ? 'inProgress' : 'open'
+}
+
+export function shredOptions(range: ReturnType<typeof workBlock>, start = '') {
+  if (!range) return []
+  const lower = minutes(start || range.startTime)
+  const upper = minutes(range.endTime)
+  const options: string[] = []
+  for (let point = Math.ceil(lower / step) * step; point <= upper; point += step) {
+    if (start ? point > lower : point < upper) options.push(clock(point))
+  }
+  return options
+}
 
 export function validShredTime(range: ReturnType<typeof workBlock>, start: string, end: string) {
-  const clock = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/
-  return !!range && clock.test(start) && clock.test(end) && range.startTime <= start && start < end && end <= range.endTime
+  if (!start && !end) return true
+  return !!start && !!end && shredOptions(range).includes(start) && shredOptions(range, start).includes(end)
 }
 
 export function changeItems(parent: { title: string; shreds?: readonly Shred[] }, action: ShredAction, newId: () => string) {
   const items = parent.shreds ?? []
+  const range = workBlock(parent.title)
   if ('id' in action) {
     if (!items.some(item => item.id === action.id)) throw new Error('Missing item')
-    return items.map(item => item.id === action.id ? { ...item, completed: action.completed } : item)
+    return items.map(item => {
+      if (item.id !== action.id) return item
+      if ('times' in action) {
+        const { startTime, endTime } = action.times
+        if (!range || !validShredTime(range, startTime ?? '', endTime ?? '')) throw new Error('Invalid time')
+        const updated = { ...item }
+        delete updated.startTime
+        delete updated.endTime
+        return startTime && endTime ? { ...updated, startTime, endTime } : updated
+      }
+      const updated = { ...item, completed: action.completed }
+      delete updated.inProgress
+      if (range && action.inProgress && !action.completed) updated.inProgress = true
+      return updated
+    })
   }
-  const range = workBlock(parent.title)
   const title = action.title.trim()
-  if (!title || title.length > 500 || items.length >= 200 || (range && !validShredTime(range, action.startTime ?? '', action.endTime ?? ''))) {
+  if (!title || title.length > 500 || items.length >= 200 || !validShredTime(range, action.startTime ?? '', action.endTime ?? '')) {
     throw new Error('Invalid item')
   }
-  return [...items, { ...action, title, id: newId(), completed: false }]
+  const times = action.startTime && action.endTime ? { startTime: action.startTime, endTime: action.endTime } : {}
+  return [...items, { ...times, title, id: newId(), completed: false }]
 }

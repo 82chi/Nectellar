@@ -485,3 +485,12 @@ button.orbit-agenda-row:hover { background: var(--surface-soft); }
 .work-hours span { display: block; height: 46px; color: var(--muted); }
 .work-day { position: relative; height: 1104px; border-left: 1px solid var(--line); background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 46px); }
 .work-day .desk-event { position: absolute; overflow: hidden; text-align: left; color: var(--orbit-ink); background: var(--orbit-fill); border-radius: .35rem; }
+
+.desk-work-item .shredder-state[data-state="completed"]::after {
+  content: "✓";
+  display: block;
+  color: var(--surface);
+  text-align: center;
+  font-size: .63rem;
+  line-height: .62rem;
+}

@@ -81,7 +81,10 @@ test('full sync on a disposable PostgreSQL database', async () => {
     const event = { id: 'work', title: 'W1900-2300', startDate: '2026-12-01', endDate: '2026-12-01',
       allDay:false, startTime:'19:00', endTime:'23:00', color:'blue', memo:'Keep', createdAt:at, updatedAt:at }
     const shreds = [{ id: 'item', title:'Study', completed:false, startTime:'19:00', endTime:'20:00' }]
+    shreds[0].inProgress = true
     const payload = { id:event.id, revision:'0', value:{kind:'orbit',event:{...event,shreds}} }
+    await assert.rejects(write(recordOwner,'orbit.record',{...payload, value:{kind:'orbit',event:{...event,
+      shreds:[{...shreds[0],completed:true}]}}}),code('23514'))
     await write(recordOwner,'orbit.record',payload)
     await assert.rejects(write(b,'orbit.record',{...payload,revision:'1'}),code('PT409'))
     await write(recordOwner,'orbit.record',{...payload,revision:'1',value:{kind:'orbit',event}})

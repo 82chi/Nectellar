@@ -179,8 +179,12 @@
 }
 .shred-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .shred-times label { display: grid; gap: .25rem; font-size: .85rem; min-width: 0; }
-.shred-times input { min-width: 0; width: 100%; padding: .4rem; border: 1px solid var(--input-line); border-radius: .55rem; }
-.shred-times input[aria-invalid="true"] { border-color: var(--error); }
+.shred-times select { min-width: 0; width: 100%; padding: .4rem; border: 1px solid var(--input-line); border-radius: .55rem; }
+.shred-times select[aria-invalid="true"] { border-color: var(--error); }
+.shredder-checks li { display: flex; align-items: center; }
+.shredder-checks li button { min-width: 0; }
+.shredder-checks li .shred-edit-time { flex: none; width: 2.5rem; justify-content: center; color: var(--muted); }
+.shred-edit-time svg { width: 1.05rem; height: 1.05rem; }
 .shred-time { font-size: .82rem; white-space: nowrap; }
 .shred-add input { flex: 1; min-width: 0; border: 1px solid var(--input-line); padding: .45rem; border-radius: .6rem; }
 .shred-add button { flex: none; min-height: 2.5rem; }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { OrbitEvent } from '../data/models'
+import { shredStatus } from '../utils/work-block'
 import { minutes } from '../utils/orbit-timeline'
 
 const { event } = defineProps<{ event: OrbitEvent }>()
@@ -11,9 +12,10 @@ function offset(time: string) {
 </script>
 
 <template>
-  <span class="sr-only">{{ event.title }} {{ event.startTime }}–{{ event.endTime }}</span>
+  <strong v-if="!items.length">{{ event.title }}</strong>
+  <span v-else class="sr-only">{{ event.title }} {{ event.startTime }}–{{ event.endTime }}</span>
   <span v-for="item in items" :key="item.id" class="desk-work-item" :style="{ top: offset(item.startTime!) }">
-    <i class="shredder-state" :data-state="item.completed ? 'completed' : 'open'" aria-hidden="true" />
+    <i class="shredder-state" :data-state="shredStatus(item)" aria-hidden="true" />
     {{ item.title }}
   </span>
 </template>

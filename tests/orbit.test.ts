@@ -180,3 +180,21 @@ test('W blocks use strict same-day titles and remain projections of their parent
   assert.equal((await repo.list())[0]?.shreds?.[0]?.completed, true)
   await assert.rejects(repo.update(block, input), OrbitConflict)
 })
+
+test('SHREDS keep legacy times on status changes and allow unassigned times', async () => {
+  const { workBlock, changeItems, shredOptions, validShredTime } = await import('../app/utils/work-block.ts')
+  const title = 'W1200-1530'
+  const range = workBlock(title)
+  assert.equal(shredOptions(range).at(-1), '15:15')
+  assert.equal(shredOptions(range, '12:30').at(-1), '15:30')
+  assert.equal(validShredTime(range, '', ''), true)
+  assert.equal(validShredTime(range, '12:30', ''), false)
+  assert.equal(validShredTime(range, '12:31', '13:00'), false)
+  const original = { id: 'a', title: 'Old', startTime: '12:07', endTime: '13:04', completed: false }
+  const shreds = changeItems({ title, shreds: [original] }, { id: 'a', completed: false, inProgress: true }, () => 'x')
+  assert.deepEqual(shreds, [{ ...original, inProgress: true }])
+  const completed = changeItems({ title, shreds }, { id: 'a', completed: true }, () => 'x')
+  assert.deepEqual(completed, [{ ...original, completed: true }])
+  const untimed = changeItems({ title, shreds: completed }, { id: 'a', times: {} }, () => 'x')
+  assert.deepEqual(untimed, [{ id: 'a', title: 'Old', completed: true }])
+})

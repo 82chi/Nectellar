@@ -18,6 +18,7 @@ export type TaskStatus = 'open' | 'inProgress' | 'completed'
 export type ActiveTaskStatus = Exclude<TaskStatus, 'completed'>
 
 export interface Shred {
+  inProgress?: boolean
   startTime?: string
   endTime?: string
   id: string

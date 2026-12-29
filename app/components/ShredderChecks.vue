@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { Clock3 } from '@lucide/vue'
 import type { Shred } from '../data/models'
 import type { TaskNotice } from '../composables/useShredder'
-import { validShredTime, workBlock } from '../utils/work-block'
+import { validShredTime, workBlock, shredStatus, shredOptions } from '../utils/work-block'
 import type { ShredAction } from '../utils/work-block'
 
 const { parent, change } = defineProps<{
@@ -12,6 +13,11 @@ const range = computed(() => workBlock(parent.title))
 const startTime = ref('')
 const endTime = ref('')
 const invalid = ref(false)
+const editing = ref<string>()
+const starts = computed(() => shredOptions(range.value))
+const ends = computed(() => shredOptions(range.value, startTime.value || starts.value[0]))
+const timed = computed(() => !!startTime.value || !!endTime.value)
+const next = (item: Shred) => item.completed ? 'open' : range.value && !item.inProgress ? 'inProgress' : 'completed'
 const { preferences } = usePreferences()
 const { t: orbitText } = useOrbitText()
 const { t } = useShredderText()
@@ -19,29 +25,51 @@ const title = ref('')
 const adding = ref(false)
 const busy = ref(false)
 const error = ref<TaskNotice | null>(null)
-const input = useTemplateRef('input')
-const open = computed(() => parent.shreds?.filter(item => !item.completed) ?? [])
-const done = computed(() => parent.shreds?.filter(item => item.completed) ?? [])
-useUpdateGuard(computed(() => busy.value || !!title.value))
+const input = useTemplateRef<HTMLInputElement[]>('input')
+const groups = computed(() => [
+  parent.shreds?.filter(item => !item.completed) ?? [],
+  parent.shreds?.filter(item => item.completed) ?? [],
+])
+useUpdateGuard(computed(() => busy.value || !!title.value || !!editing.value))
+
+function reset() {
+  adding.value = false
+  editing.value = undefined
+  title.value = ''
+  startTime.value = ''
+  endTime.value = ''
+  invalid.value = false
+  error.value = null
+}
+
+function editTime(item: Shred) {
+  reset()
+  editing.value = item.id
+  startTime.value = item.startTime ?? ''
+  endTime.value = item.endTime ?? ''
+}
+
+function updateStart() {
+  invalid.value = false
+  if (!ends.value.includes(endTime.value)) endTime.value = ''
+}
 
 async function add() {
-  if (!adding.value) {
+  if (busy.value) return
+  if (!adding.value && !editing.value) {
+    reset()
     adding.value = true
     await nextTick()
-    input.value?.focus()
+    input.value?.[0]?.focus()
     return
   }
-  if (!title.value.trim() || busy.value) return
-  invalid.value = !!range.value && !validShredTime(range.value, startTime.value, endTime.value)
+  if (!editing.value && !title.value.trim()) return
+  invalid.value = !validShredTime(range.value, startTime.value, endTime.value)
   if (invalid.value) return
+  const times = timed.value ? { startTime: startTime.value, endTime: endTime.value } : {}
   busy.value = true
-  error.value = await change({ title: title.value, ...(range.value && { startTime: startTime.value, endTime: endTime.value }) })
-  if (!error.value) {
-    title.value = ''
-    startTime.value = ''
-    endTime.value = ''
-    adding.value = false
-  }
+  error.value = await change(editing.value ? { id: editing.value, times } : { title: title.value, ...times })
+  if (!error.value) reset()
   busy.value = false
 }
 
@@ -51,50 +79,58 @@ function enter(event: KeyboardEvent) {
   void add()
 }
 
-async function toggle(id: string, completed: boolean) {
+async function toggle(item: Shred) {
   if (busy.value) return
   busy.value = true
-  error.value = await change({ id, completed })
+  const state = next(item)
+  error.value = await change({ id: item.id, completed: state === 'completed', inProgress: state === 'inProgress' })
   busy.value = false
 }
 </script>
 
 <template>
   <div class="shredder-checks">
-    <ul v-if="open.length" class="shreds">
-      <li v-for="item in open" :key="item.id">
-        <button type="button" role="checkbox" aria-checked="false" :disabled="busy" @click="toggle(item.id, true)">
-          <span class="shredder-state" data-state="open" aria-hidden="true" />
-          <span v-if="item.startTime" class="shred-time">{{ item.startTime }}–{{ item.endTime }}</span>
-          {{ item.title }}
-        </button>
-      </li>
-    </ul>
-    <div v-if="adding && range" class="shred-times">
-      <label>{{ orbitText('startTime') }}<input v-model="startTime" type="time" :min="range.startTime" :max="range.endTime"
-        :aria-invalid="invalid" @input="invalid = false" @keydown.enter="enter"></label>
-      <label>{{ orbitText('endTime') }}<input v-model="endTime" type="time" :min="range.startTime" :max="range.endTime"
-        :aria-invalid="invalid" @input="invalid = false" @keydown.enter="enter"></label>
-    </div>
-    <p v-if="invalid && range" role="alert" class="form-error">
-      {{ range.startTime }}–{{ range.endTime }} · {{ preferences.language === 'ja' ? '枠内で開始より後の終了時刻を指定してください。' : 'Choose times within the block and an end after the start.' }}
-    </p>
-    <div class="shred-add">
-      <input v-if="adding" ref="input" v-model="title" type="text" maxlength="500" aria-label="SHREDS"
-        :readonly="busy" @keydown.enter="enter" @keydown.esc="adding = false; title = ''; invalid = false; startTime = ''; endTime = ''">
-      <button type="button" :disabled="busy || (adding && !title.trim())" @click="add">＋ SHREDS</button>
-    </div>
-    <template v-if="done.length">
-      <h4>CONFETTI</h4>
-      <ul class="confetti">
-        <li v-for="item in done" :key="item.id">
-          <button type="button" role="checkbox" aria-checked="true" :disabled="busy" @click="toggle(item.id, false)">
-            <span class="shredder-state" data-state="completed" aria-hidden="true" />
+    <template v-for="(items, index) in groups" :key="index">
+      <h4 v-if="index && items.length">CONFETTI</h4>
+      <ul v-if="items.length" :class="index ? 'confetti' : 'shreds'">
+        <li v-for="item in items" :key="item.id">
+          <button type="button" role="checkbox" :aria-checked="item.inProgress ? 'mixed' : item.completed" :disabled="busy"
+            :aria-label="item.title + ' · ' + t(shredStatus(item)) + ' → ' + t(next(item))" @click="toggle(item)">
+            <span class="shredder-state" :data-state="shredStatus(item)" aria-hidden="true" />
             <span v-if="item.startTime" class="shred-time">{{ item.startTime }}–{{ item.endTime }}</span>
-          {{ item.title }}
+            {{ item.title }}
+          </button>
+          <button v-if="range" type="button" class="shred-edit-time" :disabled="busy"
+            :aria-label="item.title + ' · ' + orbitText('time')" @click="editTime(item)">
+            <Clock3 aria-hidden="true" />
           </button>
         </li>
       </ul>
+      <template v-if="!index">
+        <div v-if="range && (adding || editing)" class="shred-times">
+          <label>{{ orbitText('startTime') }}
+            <select v-model="startTime" :aria-invalid="invalid" @change="updateStart" @keydown.enter="enter">
+              <option value="">—</option>
+              <option v-for="time in starts" :key="time" :value="time">{{ time }}</option>
+            </select>
+          </label>
+          <label>{{ orbitText('endTime') }}
+            <select v-model="endTime" :aria-invalid="invalid" @change="invalid = false" @keydown.enter="enter">
+              <option value="">—</option>
+              <option v-for="time in ends" :key="time" :value="time">{{ time }}</option>
+            </select>
+          </label>
+        </div>
+        <p v-if="invalid" role="alert" class="form-error">
+          {{ preferences.language === 'ja' ? '開始・終了を両方選ぶか、両方とも「—」にしてください。' : 'Choose both times or clear both.' }}
+        </p>
+        <div class="shred-add">
+          <input v-if="adding" ref="input" v-model="title" type="text" maxlength="500" aria-label="SHREDS"
+            :readonly="busy" @keydown.enter="enter" @keydown.esc="reset">
+          <button v-if="editing" type="button" :disabled="busy" @click="reset">{{ t('cancel') }}</button>
+          <button type="button" :disabled="busy || (adding && !title.trim())" @click="add">{{ editing ? t('save') : '＋ SHREDS' }}</button>
+        </div>
+      </template>
     </template>
     <p v-if="error" class="form-error" role="alert">{{ t(error) }}</p>
   </div>
