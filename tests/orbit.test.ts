@@ -198,3 +198,16 @@ test('SHREDS keep legacy times on status changes and allow unassigned times', as
   const untimed = changeItems({ title, shreds: completed }, { id: 'a', times: {} }, () => 'x')
   assert.deepEqual(untimed, [{ id: 'a', title: 'Old', completed: true }])
 })
+
+test('SHREDS rename keeps the status, original clock values and position; W color is display only', async () => {
+  const { changeItems, displayColor } = await import('../app/utils/work-block.ts')
+  const original = event('1', { title: 'W1900-2300', color: 'green' })
+  assert.equal(displayColor(original), 'orange')
+  assert.equal(original.color, 'green')
+  assert.equal(displayColor(event('2', { title: 'W2300-0100', color: 'blue' })), 'blue')
+  const shreds = [{ id: 'a', title: 'One', completed: true, startTime: '19:07', endTime: '20:09' },
+    { id: 'b', title: 'Two', completed: false, inProgress: true }]
+  const rename = (title: string) => changeItems({ ...original, shreds }, { id: 'a', title, previousTitle: 'One' }, () => 'new')
+  assert.deepEqual(rename('New'), [{ ...shreds[0], title: 'New' }, shreds[1]])
+  assert.throws(() => rename('  '))
+})

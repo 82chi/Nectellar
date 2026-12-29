@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayColor } from '../utils/work-block'
 import { ChevronLeft, ChevronRight } from '@lucide/vue'
 import type { OrbitEvent } from '../data/models'
 import { isDateKey, monthStart, monthWeeks, shiftMonth } from '../utils/orbit-dates'
@@ -106,7 +107,7 @@ function dateLabel(date: string) {
           :key="segment.event.id + '-' + segment.start"
           type="button"
           class="orbit-bar"
-          :data-color="segment.event.color"
+          :data-color="displayColor(segment.event)"
           :title="segment.event.title"
           :aria-label="segment.event.title"
           :style="{ gridColumn: (segment.start + 1) + ' / ' + (segment.end + 2), gridRow: segment.lane + 2 }"

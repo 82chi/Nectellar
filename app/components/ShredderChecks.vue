@@ -14,6 +14,7 @@ const startTime = ref('')
 const endTime = ref('')
 const invalid = ref(false)
 const editing = ref<string>()
+const rename = ref<{ id: string; previousTitle: string; title: string }>()
 const starts = computed(() => shredOptions(range.value))
 const ends = computed(() => shredOptions(range.value, startTime.value || starts.value[0]))
 const timed = computed(() => !!startTime.value || !!endTime.value)
@@ -26,13 +27,15 @@ const adding = ref(false)
 const busy = ref(false)
 const error = ref<TaskNotice | null>(null)
 const input = useTemplateRef<HTMLInputElement[]>('input')
+const renameField = useTemplateRef<HTMLInputElement[]>('renameField')
 const groups = computed(() => [
   parent.shreds?.filter(item => !item.completed) ?? [],
   parent.shreds?.filter(item => item.completed) ?? [],
 ])
-useUpdateGuard(computed(() => busy.value || !!title.value || !!editing.value))
+useUpdateGuard(computed(() => busy.value || !!title.value || !!editing.value || !!rename.value))
 
 function reset() {
+  rename.value = undefined
   adding.value = false
   editing.value = undefined
   title.value = ''
@@ -40,6 +43,24 @@ function reset() {
   endTime.value = ''
   invalid.value = false
   error.value = null
+}
+
+async function editTitle(item: Shred) {
+  if (busy.value) return
+  reset()
+  rename.value = { id: item.id, previousTitle: item.title, title: item.title }
+  await nextTick()
+  renameField.value?.[0]?.select()
+}
+
+async function saveTitle(event?: KeyboardEvent) {
+  if (event?.isComposing || event?.keyCode === 229) return
+  event?.preventDefault()
+  if (busy.value || !rename.value?.title.trim()) return
+  busy.value = true
+  error.value = await change({ ...rename.value })
+  if (!error.value) reset()
+  busy.value = false
 }
 
 function editTime(item: Shred) {
@@ -97,10 +118,18 @@ async function toggle(item: Shred) {
           <button type="button" role="checkbox" :aria-checked="item.inProgress ? 'mixed' : item.completed" :disabled="busy"
             :aria-label="item.title + ' · ' + t(shredStatus(item)) + ' → ' + t(next(item))" @click="toggle(item)">
             <span class="shredder-state" :data-state="shredStatus(item)" aria-hidden="true" />
+          </button>
+          <div v-if="rename?.id === item.id" class="shred-rename">
+            <input ref="renameField" v-model="rename.title" :aria-label="t('title')" maxlength="500"
+              :readonly="busy" @keydown.enter="saveTitle" @keydown.esc.stop.prevent="reset">
+            <button type="button" :disabled="busy" @click="reset">{{ t('cancel') }}</button>
+            <button type="button" :disabled="busy || !rename.title.trim()" @click="saveTitle()">{{ t('save') }}</button>
+          </div>
+          <button v-else type="button" class="shred-label" :disabled="busy" @click="editTitle(item)">
             <span v-if="item.startTime" class="shred-time">{{ item.startTime }}–{{ item.endTime }}</span>
             {{ item.title }}
           </button>
-          <button v-if="range" type="button" class="shred-edit-time" :disabled="busy"
+          <button v-if="range && rename?.id !== item.id" type="button" class="shred-edit-time" :disabled="busy"
             :aria-label="item.title + ' · ' + orbitText('time')" @click="editTime(item)">
             <Clock3 aria-hidden="true" />
           </button>
@@ -124,7 +153,7 @@ async function toggle(item: Shred) {
         <p v-if="invalid" role="alert" class="form-error">
           {{ preferences.language === 'ja' ? '開始・終了を両方選ぶか、両方とも「—」にしてください。' : 'Choose both times or clear both.' }}
         </p>
-        <div class="shred-add">
+        <div v-if="!rename" class="shred-add">
           <input v-if="adding" ref="input" v-model="title" type="text" maxlength="500" aria-label="SHREDS"
             :readonly="busy" @keydown.enter="enter" @keydown.esc="reset">
           <button v-if="editing" type="button" :disabled="busy" @click="reset">{{ t('cancel') }}</button>

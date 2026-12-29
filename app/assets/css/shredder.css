@@ -169,7 +169,7 @@
 .shredder-checks h4, .shred-add button { color: var(--muted); font-size: .8rem; font-weight: 650; }
 .shredder-checks li button, .shred-add { display: flex; align-items: center; gap: .65rem; min-height: 2.5rem; }
 .shredder-checks li button { width: 100%; text-align: left; overflow-wrap: anywhere; }
-.shredder-checks .confetti button { color: var(--muted); text-decoration: line-through; }
+.shredder-checks .confetti .shred-label { color: var(--muted); text-decoration: line-through; }
 .shredder-checks [data-state="completed"]::after {
   content: "✓";
   display: block;
@@ -183,6 +183,11 @@
 .shred-times select[aria-invalid="true"] { border-color: var(--error); }
 .shredder-checks li { display: flex; align-items: center; }
 .shredder-checks li button { min-width: 0; }
+.shredder-checks li [role="checkbox"] { flex: none; width: 2.5rem; justify-content: center; }
+.shredder-checks li .shred-label { flex: 1; align-self: stretch; }
+.shred-rename { display: flex; flex-wrap: wrap; gap: .4rem; flex: 1; min-width: 0; }
+.shred-rename input { flex: 1 0 100%; min-width: 0; width: 100%; padding: .45rem; border: 1px solid var(--input-line); border-radius: .6rem; }
+.shredder-checks .shred-rename button { width: auto; font-size: .85rem; padding-inline: .3rem; }
 .shredder-checks li .shred-edit-time { flex: none; width: 2.5rem; justify-content: center; color: var(--muted); }
 .shred-edit-time svg { width: 1.05rem; height: 1.05rem; }
 .shred-time { font-size: .82rem; white-space: nowrap; }

@@ -9,13 +9,17 @@ export function workBlock(title: string) {
   if (startTime < endTime) return { startTime, endTime }
 }
 
+export function displayColor(event: OrbitEvent) {
+  return workBlock(event.title) ? 'orange' : event.color
+}
+
 export function taskBlock(task: ShredderTask): OrbitEvent | undefined {
   const range = workBlock(task.title)
   if (!range || !task.due || task.deletedAt) return
   return {
     id: 'task:' + task.id, sourceTaskId: task.id, title: task.title,
     startDate: task.due.date, endDate: task.due.date, ...range,
-    allDay: false, color: 'blue', memo: '', shreds: task.shreds,
+    allDay: false, color: 'orange', memo: '', shreds: task.shreds,
     createdAt: task.createdAt, updatedAt: task.updatedAt,
   }
 }
@@ -23,6 +27,7 @@ export function taskBlock(task: ShredderTask): OrbitEvent | undefined {
 type Times = { startTime?: string; endTime?: string }
 export type ShredAction = ({ title: string } & Times) | { id: string; completed: boolean; inProgress?: boolean }
   | { id: string; times: Times }
+  | { id: string; title: string; previousTitle: string }
 
 export function shredStatus(item: Shred) {
   return item.completed ? 'completed' : item.inProgress ? 'inProgress' : 'open'
@@ -51,6 +56,11 @@ export function changeItems(parent: { title: string; shreds?: readonly Shred[] }
     if (!items.some(item => item.id === action.id)) throw new Error('Missing item')
     return items.map(item => {
       if (item.id !== action.id) return item
+      if ('title' in action) {
+        const title = action.title.trim()
+        if (!title || title.length > 500 || item.title !== action.previousTitle) throw new Error('Invalid or stale title')
+        return { ...item, title }
+      }
       if ('times' in action) {
         const { startTime, endTime } = action.times
         if (!range || !validShredTime(range, startTime ?? '', endTime ?? '')) throw new Error('Invalid time')

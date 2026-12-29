@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from '@lucide/vue'
 import { addDays, eventsOn, monthStart, shiftMonth, tokyoToday } from '../utils/orbit-dates'
-import { workBlock } from '../utils/work-block'
+import { displayColor, workBlock } from '../utils/work-block'
 import { clock, dayLayout, dayMinutes, dragOffset, reschedule, slot, step } from '../utils/orbit-timeline'
 import { createOrbitRepository, OrbitConflict } from '../data/orbit'
 import type { OrbitEvent } from '../data/models'
@@ -208,7 +208,7 @@ function position(start: number, finish: number, lane = 0, lanes = 1) {
           @click="openDay(date)">{{ format(date, { weekday: 'short', day: 'numeric' }) }}</button>
         <span class="desk-all-label">{{ t('allDay') }}</span>
         <div v-for="col in columns" :key="'all' + col.date" class="desk-all-day" :data-workday="col.date">
-          <button v-for="item in col.allDay" :key="item.id" type="button" :data-color="item.color"
+          <button v-for="item in col.allDay" :key="item.id" type="button" :data-color="displayColor(item)"
             class="desk-event" :title="item.title" @pointerdown.stop="start($event, item)"
             @click="$event.detail === 0 && openEvent(item)">{{ item.title }}</button>
           <span v-if="preview?.allDay && eventsOn([preview], col.date).length" class="desk-ghost">{{ preview.title }}</span>
@@ -221,7 +221,7 @@ function position(start: number, finish: number, lane = 0, lanes = 1) {
         <div v-for="col in columns" :key="col.date" class="desk-day" :class="{ today: col.date === today }"
           :data-workday="col.date" @pointerdown="start($event)">
           <button v-for="row in col.timed" :key="row.event.id" class="desk-event" type="button"
-            :style="position(row.start, row.finish, row.lane, row.lanes)" :data-color="row.event.color"
+            :style="position(row.start, row.finish, row.lane, row.lanes)" :data-color="displayColor(row.event)"
             :title="row.event.title + ' · ' + time(row.event)" @pointerdown.stop="start($event, row.event)"
             @click="$event.detail === 0 && openEvent(row.event)">
             <OrbitWorkItems v-if="workBlock(row.event.title) && row.event.shreds?.length" :event="row.event" />
@@ -239,7 +239,7 @@ function position(start: number, finish: number, lane = 0, lanes = 1) {
       </div>
     </template>
     <OrbitEventDialog v-if="dialog" :date="selected" :today="today" :event="dialog.event && orbit.events.value.find(item => item.id === dialog?.event?.id)"
-      :tasks="orbit.tasks" @changed="orbit.saved()"  :slot="dialog.slot"
+      :tasks="orbit.tasks" :refresh="orbit.saved"  :slot="dialog.slot"
       @saved="close(true)" @close="close()" @conflict="orbit.refresh()" />
   </section>
 </template>

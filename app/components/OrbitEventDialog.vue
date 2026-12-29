@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { workBlock } from '../utils/work-block'
+import { displayColor, workBlock } from '../utils/work-block'
 import type { ShredAction } from '../utils/work-block'
 import type { useShredder, TaskNotice } from '../composables/useShredder'
 import { CalendarDays, ChevronDown, Ellipsis, X } from '@lucide/vue'
@@ -10,8 +10,8 @@ import type { OrbitInput, OrbitInputIssue } from '../data/orbit'
 import type { OrbitMessage } from '../i18n/orbit'
 import { isDateKey, monthStart } from '../utils/orbit-dates'
 
-const props = defineProps<{ tasks: ReturnType<typeof useShredder>; event?: OrbitEvent; slot?: Pick<OrbitInput, 'startDate' | 'endDate' | 'startTime' | 'endTime'>; date: string; today: string }>()
-const emit = defineEmits<{ changed: []; close: []; saved: []; conflict: [] }>()
+const props = defineProps<{ refresh: () => Promise<void>; tasks: ReturnType<typeof useShredder>; event?: OrbitEvent; slot?: Pick<OrbitInput, 'startDate' | 'endDate' | 'startTime' | 'endTime'>; date: string; today: string }>()
+const emit = defineEmits<{ close: []; saved: []; conflict: [] }>()
 const { t, format, time } = useOrbitText()
 const dialog = useTemplateRef('eventDialog')
 const heading = useTemplateRef('dialogHeading')
@@ -203,7 +203,7 @@ async function changeShred(action: ShredAction): Promise<TaskNotice | null> {
   }
   try {
     await createOrbitRepository(database()).changeShred(event, action)
-    emit('changed')
+    await props.refresh()
     return null
   } catch (error) {
     return error instanceof OrbitConflict ? 'conflict' : 'saveError'
@@ -256,12 +256,12 @@ function remove() {
       </div>
 
       <div v-if="mode === 'detail' && event" class="orbit-detail">
-        <h3 class="orbit-event-title"><span class="orbit-color-mark" :data-color="event.color" aria-hidden="true" />{{ event.title }}</h3>
+        <h3 class="orbit-event-title"><span class="orbit-color-mark" :data-color="displayColor(event)" aria-hidden="true" />{{ event.title }}</h3>
         <dl>
           <dt>{{ t('startDate') }}</dt><dd>{{ format(event.startDate, { dateStyle: 'long' }) }}</dd>
           <dt>{{ t('endDate') }}</dt><dd>{{ format(event.endDate, { dateStyle: 'long' }) }}</dd>
           <dt>{{ t('time') }}</dt><dd>{{ time(event) }}</dd>
-          <dt>{{ t('color') }}</dt><dd>{{ t(event.color) }}</dd>
+          <dt>{{ t('color') }}</dt><dd>{{ t(displayColor(event)) }}</dd>
         </dl>
         <ShredderChecks v-if="work" :parent="event" :change="changeShred" />
         <div v-else-if="event.memo" class="orbit-memo">
@@ -336,7 +336,8 @@ function remove() {
                 </span>
               </label>
             </div>
-            <fieldset class="orbit-colors">
+            <p v-if="titleRange" class="orbit-color-mark" data-color="orange" :aria-label="t('orange')" />
+            <fieldset v-else class="orbit-colors">
               <legend class="sr-only">{{ t('color') }}</legend>
               <div class="orbit-color-options">
                 <label v-for="color in orbitColors" :key="color" class="orbit-color-choice" :data-color="color">

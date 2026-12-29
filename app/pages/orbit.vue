@@ -135,7 +135,7 @@ async function closeEvent(saved = false) {
     <OrbitEventDialog
       v-if="dialog"
       :event="dialog.event && orbit.events.value.find(item => item.id === dialog?.event?.id)"
-      :tasks="orbit.tasks" @changed="orbit.saved()"
+      :tasks="orbit.tasks" :refresh="orbit.saved"
       :date="selected"
       :today="orbit.today.value"
       @close="closeEvent()"
