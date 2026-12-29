@@ -149,7 +149,6 @@ button:disabled { cursor: default; }
 
 .round-control:hover:not(:disabled),
 .text-control:hover,
-.summary-toggle:hover { background: var(--surface-soft); }
 
 .language-control { font-size: .84rem; font-weight: 650; }
 
@@ -229,9 +228,9 @@ button:disabled { cursor: default; }
   overflow: clip;
 }
 
-.summary-toggle {
+.summary-header {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: .85rem;
   width: 100%;
@@ -239,8 +238,6 @@ button:disabled { cursor: default; }
   text-align: start;
   border-radius: inherit;
 }
-
-.summary-toggle:focus-visible { outline-offset: -3px; }
 
 .summary-icon,
 .rush-card-icon {
@@ -268,25 +265,6 @@ button:disabled { cursor: default; }
   font-size: .875rem;
   line-height: 1.4;
 }
-
-.summary-chevron {
-  width: 1.12rem;
-  height: 1.12rem;
-  color: var(--muted);
-  transition: transform 170ms ease;
-}
-
-.summary-toggle[aria-expanded="true"] .summary-chevron { transform: rotate(180deg); }
-
-.summary-expansion {
-  display: grid;
-  grid-template-rows: 0fr;
-  visibility: hidden;
-  transition: grid-template-rows 170ms ease, visibility 170ms;
-}
-
-.summary-expansion.is-open { grid-template-rows: 1fr; visibility: visible; }
-.summary-expansion-inner { min-height: 0; overflow: hidden; }
 
 .summary-details {
   display: grid;
@@ -517,7 +495,7 @@ a.rush-card-link:hover { background: var(--surface-soft); }
 
 @media (max-width: 22rem) {
   :root { --page-gutter: .75rem; }
-  .summary-toggle { gap: .6rem; }
+  .summary-header { gap: .6rem; }
   .summary-heading { padding-left: .55rem; }
 }
 
@@ -567,23 +545,23 @@ a.rush-card-link:hover { background: var(--surface-soft); }
   .rush-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .summary-chevron, .summary-expansion { transition: none; }
-}
-
 /* The desktop grid and the mobile search results keep their regular flow. */
 @media (max-width: 639px) {
-  #__nuxt:has(.rush-pager-grid) {
-    display: flex;
-    flex-direction: column;
-    height: 100dvh;
-    overflow: clip;
+  .home:has(.summary-card) {
+    gap: .65rem;
+    padding-block: .4rem max(.4rem, env(safe-area-inset-bottom));
   }
 
-  .home:has(.rush-pager-grid) {
-    gap: clamp(.55rem, 2vh, 1rem);
-    padding-block: .4rem max(.25rem, env(safe-area-inset-bottom));
-  }
+  .summary-header { padding: .55rem .65rem; }
+  .summary-subtitle { margin-top: .15rem; }
+  .summary-details { padding: 0 .6rem .55rem; gap: .45rem; }
+  .summary-detail { padding: .45rem; }
+  .summary-detail .orbit-agenda-row { padding-block: .2rem; min-height: 0; }
+  .summary-detail .orbit-agenda-content { gap: 0; }
+  .summary-detail .orbit-agenda-content strong { white-space: pre-wrap; }
+  .summary-detail .shredder-summary-list { margin-top: .15rem; }
+  .summary-detail .shredder-summary-list li { padding-block: .15rem; }
+  .home:has(.summary-card) .rush-heading { margin-bottom: .45rem; }
 
   .rush-pager-grid {
     --rush-row: clamp(68px, 12.8dvh, 106px);
@@ -613,12 +591,6 @@ a.rush-card-link:hover { background: var(--surface-soft); }
     overflow: hidden;
   }
   .rush-pager-grid .rush-card-summary { display: none; }
-  .home:has(.rush-pager-grid) .summary-detail li:nth-child(n+3) { display: none; }
-  .home:has(.rush-pager-grid) .summary-detail .orbit-agenda-row { padding-block: .2rem; min-height: 0; }
-  .home:has(.rush-pager-grid) .summary-detail .orbit-agenda-content > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .home:has(.rush-pager-grid) .summary-detail .shredder-summary-title span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .home:has(.rush-pager-grid) .summary-detail li { min-width: 0; }
-  .home:has(.rush-pager-grid) .summary-detail .shredder-due { display: none; }
   .rush-pager-grid .rush-empty { grid-row: 1 / span 2; }
 
   .rush-pages {
@@ -655,24 +627,10 @@ a.rush-card-link:hover { background: var(--surface-soft); }
 
 @media (max-width: 639px) and (max-height: 740px) {
   #__nuxt:has(.rush-pager-grid) .header-content { padding-block: .35rem; row-gap: .3rem; }
-  .home:has(.rush-pager-grid) .summary-toggle { padding: .55rem .65rem; }
-  .home:has(.rush-pager-grid) .summary-details { padding: 0 .6rem .5rem; }
-  .home:has(.rush-pager-grid) .summary-detail li:nth-child(n+2) { display: none; }
-  .home:has(.rush-pager-grid) .summary-detail .orbit-agenda-content > span { display: none; }
-  .home:has(.rush-pager-grid) .rush-heading { margin-bottom: .45rem; }
   .rush-pager-grid .rush-card-link { padding: 5px .5rem; gap: 3px; }
 }
 
-@media (max-width: 639px) and (max-height: 650px) {
-  .home:has(.rush-pager-grid) .summary-detail ul { display: none; }
-  .home:has(.rush-pager-grid) .summary-subtitle { margin-top: .15rem; }
-}
-
 @media (max-width: 639px) and (max-height: 550px) {
-  .home:has(.rush-pager-grid) .summary-detail p { display: none; }
-  .home:has(.rush-pager-grid) .summary-toggle { padding-block: .35rem; }
-  .home:has(.rush-pager-grid) .summary-details { padding-bottom: .35rem; }
-  .home:has(.rush-pager-grid) .rush-heading { margin-bottom: .3rem; }
   .rush-pager-grid .rush-card-name { line-height: 1.16; }
 }
 

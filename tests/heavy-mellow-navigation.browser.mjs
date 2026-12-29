@@ -39,15 +39,16 @@ async function readOrSeed(page, seed = false) {
 
 async function checkHome(page, open) {
   await page.waitForURL(new URL(open ? expandedHome : home, base).href)
-  await page.locator('.summary-toggle[aria-expanded="' + open + '"]').waitFor()
-  // Let the expanding/collapsing panel finish before measuring or clicking its contents.
-  await page.locator('#summary-content').evaluate(panel =>
-    Promise.all(panel.getAnimations().map(animation => animation.finished)))
-  for (const path of ['/orbit', '/tasks']) {
-    const card = page.locator('#summary-content a[href="' + path + '"]')
-    assert.equal(await card.isVisible(), open)
+  if (!await page.evaluate(() => matchMedia('(min-width: 640px) and (pointer: fine)').matches)) {
+    await page.locator('#summary-content').waitFor()
+    assert.equal(await page.locator('.summary-toggle, .summary-chevron, .summary-card button').count(), 0)
+    for (const path of ['/orbit', '/tasks']) {
+      await page.locator('#summary-content a[href="' + path + '"]').waitFor()
+    }
+  } else {
+    await page.locator('.desktop-workspace').waitFor()
+    assert.equal(await page.locator('.summary-card').count(), 0)
   }
-  assert.equal(await page.locator('#summary-content').getAttribute('aria-hidden'), String(!open))
 }
 
 async function checkTitle(page, name, mobile) {
@@ -82,6 +83,8 @@ async function run(browser, viewport, language, theme, mobile) {
       localStorage.setItem('nectellar.preferences.v1', JSON.stringify({ language, theme, weatherLocation: null }))
     }, { language, theme })
     const activate = locator => mobile ? locator.tap() : locator.click()
+    await page.goto(new URL(home, base).href)
+    await checkHome(page, false)
     await page.goto(new URL('/orbit', base).href)
     await page.locator('.orbit-add:enabled').waitFor()
     await page.waitForFunction(({ language, theme }) =>
@@ -91,8 +94,11 @@ async function run(browser, viewport, language, theme, mobile) {
 
     await activate(await checkTitle(page, 'ORBiT', mobile))
     await checkHome(page, true)
-    await page.locator('#summary-content').getByText(event.title, { exact: true }).waitFor()
-    await page.locator('#summary-content').getByText(task.title, { exact: true }).waitFor()
+    if (mobile) {
+      await page.locator('#summary-content').getByText(event.title, { exact: true }).waitFor()
+      await page.locator('#summary-content').getByText(task.title, { exact: true }).waitFor()
+      await page.locator('#summary-content .shredder-due').waitFor()
+    }
 
     await page.goBack()
     await page.waitForURL(new URL('/orbit', base).href)
@@ -100,7 +106,25 @@ async function run(browser, viewport, language, theme, mobile) {
     await page.goForward()
     await checkHome(page, true)
 
-    await activate(page.locator('#summary-content a[href="/tasks"]'))
+    if (mobile) {
+      await activate(page.locator('#summary-content a[href="/orbit"]'))
+      await page.waitForURL(new URL('/orbit', base).href)
+      await page.locator('.orbit-add:enabled').waitFor()
+      const entry = page.locator('.orbit-day-agenda .orbit-agenda-row').filter({hasText:event.title})
+      await activate(entry)
+      const dialog = page.locator('.orbit-dialog[open]')
+      await activate(dialog.locator('.orbit-dialog-header > button'))
+      await dialog.waitFor({state:'hidden'})
+      await activate(page.locator('.wordmark'))
+      await checkHome(page, false)
+      await activate(page.locator('#summary-content a[href="/tasks"]'))
+      await activate(page.locator('.shredder-title'))
+      await page.locator('.shredder-edit-form').waitFor()
+      await activate(page.locator('.shredder-cancel'))
+      await page.locator('.shredder-title').waitFor()
+    } else {
+      await page.goto(new URL('/tasks', base).href)
+    }
     const shredder = await checkTitle(page, 'Shredder', mobile)
     if (mobile) await shredder.tap()
     else {
@@ -115,26 +139,11 @@ async function run(browser, viewport, language, theme, mobile) {
 
     const logo = page.locator('.wordmark')
     assert.equal(await logo.getAttribute('href'), home)
-    const firstToggle = await page.locator('.summary-toggle').elementHandle()
     await activate(logo)
     await checkHome(page, false)
-    assert.equal(await firstToggle.evaluate(element => element.isConnected), true)
-    await firstToggle.dispose()
     await page.goBack()
     await checkHome(page, true)
     await page.goForward()
-    await checkHome(page, false)
-
-    const toggle = page.locator('.summary-toggle')
-    const historyLength = await page.evaluate(() => history.length)
-    await activate(toggle)
-    await checkHome(page, true)
-    await activate(toggle)
-    await checkHome(page, false)
-    assert.equal(await page.evaluate(() => history.length), historyLength)
-    await activate(toggle)
-    await checkHome(page, true)
-    await activate(logo)
     await checkHome(page, false)
 
     for (const open of [true, false]) {

@@ -87,7 +87,7 @@ async function checkLogin(browser, options, language, theme, exerciseNavigation)
     assert.equal(await open.evaluate(element => getComputedStyle(element).outlineStyle), 'solid')
     await open.press('Enter')
     await page.waitForURL(new URL('/', base).href)
-    await page.locator('.summary-toggle').waitFor()
+    await page.locator('.desktop-workspace').waitFor()
     await page.goBack()
     await status.waitFor()
 

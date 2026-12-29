@@ -329,12 +329,7 @@ async function scenario(width, height, language, theme) {
 
     await page.locator('.wordmark').click()
     await checkHeader(page)
-    const toggle = page.locator('.summary-toggle')
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
-    await toggle.click()
-    // Wait for the expanding summary to stop moving the Rush controls below it.
-    await page.locator('.summary-expansion.is-open').evaluate(panel =>
-      Promise.all(panel.getAnimations().map(animation => animation.finished)))
+    assert.equal(await page.locator('.summary-toggle, .summary-chevron').count(), 0)
     const links = page.locator('.summary-detail-link')
     const left = await links.nth(0).boundingBox()
     const right = await links.nth(1).boundingBox()

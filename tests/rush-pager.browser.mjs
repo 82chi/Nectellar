@@ -59,6 +59,7 @@ for (const engine of [webkit, chromium]) {
     await send('End')
   }
   async function drag(id,dir,target) {
+    await page.locator('.rush-pages').scrollIntoViewIfNeeded()
     const h=await box('[data-rush-id="'+id+'"] .rush-handle')
     const r=await box('.rush-page-window')
     const current=await dots.evaluateAll(btn=>btn.findIndex(b=>b.getAttribute('aria-current')==='page'))
@@ -81,17 +82,23 @@ for (const engine of [webkit, chromium]) {
     await page.waitForTimeout(400)
   }
   async function layout() {
+    await page.locator('.rush-pages').scrollIntoViewIfNeeded()
     const sizes=await page.evaluate(()=>{
+      const panels = document.querySelectorAll('.summary-detail')
+      const shown = [...panels].map(panel => [...panel.querySelectorAll('li')].filter(row => row.offsetHeight > 0).length)
+      const visible = [...document.querySelectorAll('.summary-detail p, .orbit-agenda-content > span')].every(node => node.offsetHeight > 0)
       const grid=document.querySelector('.rush-grid')
       const bottom=(document.querySelector('.rush-pages')??grid).getBoundingClientRect().bottom
       const names=[...grid.querySelectorAll('.rush-card-name')]
-      return {bottom:Math.round(bottom),height:innerHeight,scroll:document.documentElement.scrollHeight,
+      return {shown,visible,bottom:Math.round(bottom),height:innerHeight,scroll:document.documentElement.scrollHeight,
         cut:names.some(name=>name.getBoundingClientRect().bottom>name.closest('li').getBoundingClientRect().bottom+.5),
         rows:new Set([...grid.querySelectorAll('li')].map(c=>c.offsetTop)).size,
         cardHeight:grid.querySelector('li').offsetHeight}
     })
     console.log(engine.name(),page.viewportSize().width,sizes)
-    assert.ok(sizes.bottom<=sizes.height && sizes.scroll<=sizes.height && !sizes.cut)
+    assert.ok(sizes.bottom<=sizes.height && !sizes.cut)
+    assert.deepEqual(sizes.shown,[5,3])
+    assert.ok(sizes.visible)
     return sizes
   }
   try {
@@ -100,8 +107,6 @@ for (const engine of [webkit, chromium]) {
     assert.equal(await dots.count(),0)
     await seed(10)
     assert.equal(await dots.count(),2)
-    await page.locator('.summary-toggle').click()
-    await page.waitForTimeout(250)
     const first=await layout()
     let launched=0
     page.on('popup',async popup=>{launched++;await popup.close()})
@@ -139,8 +144,6 @@ for (const engine of [webkit, chromium]) {
     await pick(2)
     assert.deepEqual(await ids(),[19])
     await pick(0)
-    await page.locator('.summary-toggle').click()
-    await page.waitForTimeout(250)
     for(const [width,height] of [[320,568],[375,667],[390,844],[430,932]]){
       await page.setViewportSize({width,height})
       assert.equal((await layout()).rows,3)
