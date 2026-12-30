@@ -105,12 +105,18 @@ for (const engine of [chromium, webkit]) {
     await page.locator('.desk-date-group button').nth(1).click()
     assert.equal(await now.count(),0)
     await page.locator('.desk-controls button').first().click()
-    const view=page.locator('.desk-controls select')
-    await view.selectOption('month')
+    const view = page.locator('.desk-mode')
+    const modes = {day: /^(日|Day)$/, week: /^(週|Week)$/, month: /^(月|Month)$/}
+    const cycle = async mode => {
+      await view.click()
+      assert.match(await view.innerText(), modes[mode])
+    }
+    assert.match(await view.innerText(), modes.week)
+    await cycle('month')
     assert.equal(await now.count(),0)
-    await view.selectOption('day')
+    await cycle('day')
     assert.equal(await now.count(),1)
-    await view.selectOption('week')
+    await cycle('week')
     assert.equal(await notes.inputValue(),'Unsaved notes\nKeep this text')
     const col = await page.locator('.desk-day.today').boundingBox()
     const hour = col.height/24
@@ -218,6 +224,8 @@ for (const engine of [chromium, webkit]) {
         const calendar = document.querySelector('.desk-toolbar').getBoundingClientRect()
         const controls = document.querySelector('.desk-controls').getBoundingClientRect()
         return {
+          aligned: [prev, date, next, ...[...document.querySelectorAll('.desk-controls > button, .desk-controls .copy-trigger')].map(node => node.getBoundingClientRect())]
+            .every(rect => Math.abs(rect.top + rect.bottom - controls.top - controls.bottom) < 2),
           offset: (date.left + date.right - calendar.left - calendar.right) / 2,
           fits: prev.right <= date.left && date.right <= next.left && prev.top < date.bottom &&
             next.top < date.bottom && prev.left >= calendar.left && next.right <= calendar.right &&
@@ -225,9 +233,9 @@ for (const engine of [chromium, webkit]) {
             document.documentElement.scrollWidth <= innerWidth,
         }
       })
-      assert.ok(bounds.fits && Math.abs(bounds.offset) < 1, JSON.stringify({width: page.viewportSize().width, ...bounds}))
+      assert.ok(bounds.fits && Math.abs(bounds.offset) < 1 && (page.viewportSize().width < 920 || bounds.aligned), JSON.stringify({width: page.viewportSize().width, ...bounds}))
     }
-    for (const width of [640, 680, 800, 1024, 1280, 1440]) {
+    for (const width of [640, 680, 800, 920, 960, 1024, 1152, 1280, 1440]) {
       await page.setViewportSize({width, height: 850})
       await checkLayout()
     }
@@ -235,8 +243,8 @@ for (const engine of [chromium, webkit]) {
     assert.notEqual(await dates.innerText(), initialRange)
     await range.locator('button').first().click()
     assert.equal(await dates.innerText(), initialRange)
-    for (const mode of ['day','month']) {
-      await view.selectOption(mode)
+    for (const mode of ['month','day']) {
+      await cycle(mode)
       await checkLayout()
       const before = await dates.innerText()
       await range.locator('button').first().click()
@@ -244,13 +252,40 @@ for (const engine of [chromium, webkit]) {
       await range.locator('button').last().click()
       assert.equal(await dates.innerText(), before)
     }
-    await view.selectOption('week')
+    await cycle('week')
     await language.click()
     await page.waitForFunction(value => document.querySelector('.language-control').innerText !== value, label)
-    for (const width of [640, 800, 1024, 1440]) {
+    for (const width of [640, 800, 888, 920, 960, 1024, 1152, 1280, 1440]) {
       await page.setViewportSize({width, height: 850})
       await checkLayout()
     }
+    await range.locator('button').last().click()
+    const futureWeek = await dates.innerText()
+    await cycle('month')
+    await cycle('day')
+    await cycle('week')
+    assert.equal(await dates.innerText(), futureWeek)
+    await cycle('month')
+    await page.reload()
+    await view.waitFor()
+    assert.match(await view.innerText(), modes.month)
+    await cycle('day')
+    await page.reload()
+    await view.waitFor()
+    assert.match(await view.innerText(), modes.day)
+    await cycle('week')
+    await page.setViewportSize({width: 800, height: 450})
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    const header = await page.locator('.app-header').boundingBox()
+    const bar = await page.locator('.desktop-launcher').boundingBox()
+    assert.ok(await page.evaluate(() => window.scrollY > 0))
+    assert.ok(Math.abs(header.y + header.height - bar.y) < 1)
+    await launcher.evaluate(el => { el.scrollLeft = el.scrollWidth })
+    assert.ok(await launcher.evaluate(el => el.scrollLeft > 0))
+    await toggle.click()
+    await apps.waitFor()
+    await page.mouse.click(4, bar.y + bar.height + 10)
+    await apps.waitFor({state:'hidden'})
     await page.screenshot({path:'.artifacts/desktop-'+engine.name()+'.png'})
     console.log(engine.name(), 'desktop workspace passed')
   } finally { await browser.close() }

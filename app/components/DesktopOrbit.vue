@@ -14,7 +14,15 @@ const database = useWorkspaceDatabase()
 const { t, time, format } = useOrbitText()
 const { preferences } = usePreferences()
 const ja = computed(() => preferences.value.language === 'ja')
-const view = ref<'week' | 'day' | 'month'>('week')
+const viewKey = 'nectellar:desktop-orbit-view'
+const modes = ['day', 'week', 'month'] as const
+const view = ref<typeof modes[number]>('week')
+const viewLabel = computed(() => (ja.value
+  ? { day: '日', week: '週', month: '月' }
+  : { day: 'Day', week: 'Week', month: 'Month' })[view.value])
+function cycleView() {
+  view.value = modes[(modes.indexOf(view.value) + 1) % modes.length]!
+}
 const selected = ref(tokyoToday())
 const days = computed(() => {
   if (view.value === 'day') return [selected.value]
@@ -51,6 +59,10 @@ function setInitialHours() {
   if (area) area.scrollTop = area.scrollHeight * 8 / 24
 }
 onMounted(() => {
+  try {
+    const saved = localStorage.getItem(viewKey)
+    if (saved === 'day' || saved === 'week' || saved === 'month') view.value = saved
+  } catch { /* Storage may be blocked by the browser. */ }
   updateClock()
   setInitialHours()
   document.addEventListener('visibilitychange', resume)
@@ -72,6 +84,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', keydown)
 })
 watch(view, (next, previous) => {
+  try { localStorage.setItem(viewKey, next) } catch { /* Keep the current view in memory. */ }
   cancel()
   if (previous === 'month' && next !== 'month') void nextTick(setInitialHours)
 })
@@ -184,11 +197,8 @@ function position(start: number, finish: number, lane = 0, lanes = 1) {
       </div>
       <div class="desk-controls">
         <button type="button" class="text-control" @click="selected = today">{{ t('today') }}</button>
-        <select v-model="view" :aria-label="ja ? '表示期間' : 'Calendar view'">
-          <option value="week">{{ ja ? '週' : 'Week' }}</option>
-          <option value="day">{{ ja ? '日' : 'Day' }}</option>
-          <option value="month">{{ ja ? '月' : 'Month' }}</option>
-        </select>
+        <button type="button" class="text-control desk-mode" :aria-label="ja ? '表示期間の切り替え' : 'Change calendar view'"
+          @click="cycleView">{{ viewLabel }}</button>
         <CopyTextAction :label="copyMessages[preferences.language].events" :disabled="orbit.status.value !== 'ready'" v-slot="{ copy, pending }">
           <OrbitCopyOptions :month="monthStart(selected)" :today="today" :events="orbit.events.value" :copy="copy" :pending="pending" />
         </CopyTextAction>

@@ -6,7 +6,12 @@ body:has(.desktop-home) .header-content,
 }
 body:has(.desktop-home) .header-content { padding-block: .55rem; }
 .home.desktop-home { padding-block: 0 1rem; gap: .7rem; }
-.desktop-home .rush-section { position: relative; z-index: 2; }
+.desktop-home .rush-section {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 2;
+  background: var(--canvas);
+}
 .desktop-launcher, .desktop-launches, .desktop-launcher a, .desktop-launcher button,
 .desk-toolbar, .desk-controls, .desk-toolbar h2, .desk-due, .desk-add {
   display: flex;
@@ -50,7 +55,8 @@ body:has(.desktop-home) .header-content { padding-block: .55rem; }
 .desk-date-group, .desk-controls { display: flex; align-items: center; gap: .35rem; }
 .desk-date-group { max-width: 100%; white-space: nowrap; }
 .desk-date-group .round-control { flex: none; }
-.desk-controls { margin-left: auto; }
+.desk-controls { margin-left: auto; white-space: nowrap; }
+.desk-mode { min-width: 2.3rem; }
 /* Equal side tracks center the date on the calendar, independent of the controls. */
 .desk-orbit .desk-toolbar {
   display: grid;
@@ -58,7 +64,18 @@ body:has(.desktop-home) .header-content { padding-block: .55rem; }
   gap: .5rem;
 }
 .desk-orbit .desk-toolbar h2 { justify-self: start; }
-@container (width < 55rem) {
+@container (width < 46rem) {
+  .desk-dates { font-size: clamp(.8rem, 2.15cqi, .96rem); }
+  .desk-date-group, .desk-controls { gap: .2rem; }
+  .desk-orbit .desk-toolbar { gap: .25rem; }
+  .desk-orbit .desk-toolbar .text-control { padding-inline: .4rem; font-size: .8rem; }
+}
+@container (width < 39rem) {
+  .desk-date-group, .desk-controls { gap: .15rem; }
+  .desk-orbit .desk-toolbar .text-control { padding-inline: .3rem; }
+  .desk-orbit .desk-toolbar .round-control { width: 2.3rem; }
+}
+@container (width < 35rem) {
   .desk-orbit .desk-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
   .desk-date-group { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
   .desk-controls { grid-column: 2; grid-row: 1; }
@@ -75,7 +92,7 @@ body:has(.desktop-home) .header-content { padding-block: .55rem; }
   .desk-tasks .desk-toolbar .round-control { width: 2.3rem; }
 }
 .desk-toolbar .round-control { min-height: 2.3rem; min-width: 2.3rem; padding: .4rem; }
-.desk-toolbar .text-control, .desk-controls select {
+.desk-toolbar .text-control {
   font-size: .88rem; border: 1px solid var(--input-line); border-radius: 1.25rem;
   padding: .35rem .65rem; min-height: 2.3rem; background: var(--surface);
 }
@@ -151,7 +168,6 @@ body:has(.desktop-home) .header-content { padding-block: .55rem; }
   .desk-day-headings > button { font-size: .73rem; }
   .desk-hours span { padding-right: .25rem; font-size: .72rem; }
   .desk-toolbar { align-content: start; gap: .45rem; }
-  .desk-controls { gap: .2rem; }
   .desk-event { font-size: .73rem; padding-inline: .2rem; }
   .desk-task-list [data-task-select] { flex-direction: column; align-items: stretch; }
 }

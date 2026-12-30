@@ -19,7 +19,13 @@ for (const mobile of [false, true]) {
     await page.locator('.shredder-memo-status').filter({hasText:/端末に保存済み|Saved on this device/}).waitFor()
     await page.goto(base+(mobile?'/orbit':'/'))
     const calendar = page.locator(mobile?'.orbit-page':'.desk-orbit')
-    const view = calendar.locator(mobile?'.orbit-view':'.desk-controls select')
+    const view = calendar.locator(mobile?'.orbit-view':'.desk-mode')
+    async function showMode(mode) {
+      if (mobile) return view.selectOption(mode)
+      const labels = { day: /日|Day/, week: /週|Week/ }
+      for (let i = 0; i < 3 && !labels[mode].test(await view.innerText()); i++) await view.click()
+      assert.match(await view.innerText(), labels[mode])
+    }
     if (mobile) assert.equal(await view.count(),0)
     await page.goto(base+'/tasks')
     await page.locator('.shredder-title').click()
@@ -27,7 +33,7 @@ for (const mobile of [false, true]) {
     await page.locator('.shredder-edit-form [type=submit]').click()
     await page.waitForURL('**/tasks')
     await page.goto(base+(mobile?'/orbit':'/'))
-    await view.selectOption('week')
+    await showMode('week')
     const block = calendar.locator('.desk-event')
     await block.waitFor()
     assert.equal(await block.count(),1)
@@ -80,7 +86,7 @@ for (const mobile of [false, true]) {
     await modal.locator('.orbit-dialog-header > button').click()
     await modal.waitFor({state:'hidden'})
     for (const mode of ['week','day']) {
-      await view.selectOption(mode)
+      await showMode(mode)
       const item = block.locator('.desk-work-item')
       await item.waitFor()
       assert.ok(await item.evaluate(node=>{
@@ -90,7 +96,7 @@ for (const mobile of [false, true]) {
       }))
     }
     await page.reload()
-    await view.selectOption('day')
+    await showMode('day')
     await block.click()
     await modal.locator('.confetti [role=checkbox]').waitFor()
     assert.match(await modal.locator('.confetti .shred-label').innerText(), /Training/)
@@ -116,7 +122,7 @@ for (const mobile of [false, true]) {
     await page.locator('.shreds [data-state=inProgress]').waitFor()
     assert.equal(await page.locator('select[name=status]').inputValue(),'open')
     await page.goto(base+(mobile?'/orbit':'/'))
-    await view.selectOption('day')
+    await showMode('day')
     await block.locator('.desk-work-item').filter({hasText:'Workout'}).waitFor()
     await page.goto(base+'/tasks')
     await page.locator('.shredder-title').click()
@@ -129,7 +135,7 @@ for (const mobile of [false, true]) {
     await calendar.locator(mobile?'.orbit-add':'.desk-controls > button').last().click()
     await modal.locator('[name=title]').fill('W1200-1530')
     await modal.locator('[type=submit]').click()
-    if (mobile) await view.selectOption('day')
+    if (mobile) await showMode('day')
     await block.click()
     await add.click()
     await modal.locator('.shred-add input').fill('勉強')
@@ -141,7 +147,7 @@ for (const mobile of [false, true]) {
     await modal.locator('.shreds [role=checkbox]').waitFor()
     await modal.locator('.orbit-dialog-header > button').click()
     await page.reload()
-    await view.selectOption('day')
+    await showMode('day')
     await block.click()
     await modal.locator('.shreds [role=checkbox]').waitFor()
     assert.equal(await check.count(),1)
@@ -161,7 +167,7 @@ for (const mobile of [false, true]) {
     await modal.locator('.shred-time').waitFor()
     await modal.locator('.orbit-dialog-header > button').click()
     await page.reload()
-    await view.selectOption('day')
+    await showMode('day')
     await block.locator('.desk-work-item [data-state=inProgress]').waitFor()
     await block.click()
     await modal.locator('.shreds [data-state=inProgress]').waitFor()
@@ -169,7 +175,7 @@ for (const mobile of [false, true]) {
     await modal.locator('.confetti [role=checkbox]').waitFor()
     await rename(modal, 'Finished')
     await page.reload()
-    await view.selectOption('day')
+    await showMode('day')
     await block.click()
     assert.match(await modal.locator('.confetti .shred-label').innerText(), /Finished/)
     const addItem = async (name, start, end) => {
@@ -205,7 +211,7 @@ for (const mobile of [false, true]) {
     await page.mouse.click(5,5)
     await modal.waitFor({state:'hidden'})
     for (const mode of ['day','week']) {
-      await view.selectOption(mode)
+      await showMode(mode)
       await block.locator('.desk-work-item').first().waitFor()
       if (mode==='week' && mobile) {
         await block.locator('.work-overflow').waitFor()
