@@ -178,6 +178,10 @@
 .shredder-checks h4, .shred-add button { color: var(--muted); font-size: .8rem; font-weight: 650; }
 .shredder-checks li button, .shred-add { display: flex; align-items: center; gap: .65rem; min-height: 2.5rem; }
 .shredder-checks li button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.confetti-heading { display: flex; align-items: center; gap: .25rem; }
+.confetti-toggle { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .6rem; }
+.confetti-toggle:hover { background: var(--surface-hover); }
+.confetti-toggle svg { width: 1.15rem; height: 1.15rem; }
 .shredder-checks .confetti .shred-label { color: var(--muted); text-decoration: line-through; }
 .shredder-checks [data-state="completed"]::after {
   content: "✓";

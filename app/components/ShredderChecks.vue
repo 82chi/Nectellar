@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Clock3 } from '@lucide/vue'
+import { Clock3, Eye, EyeOff } from '@lucide/vue'
 import type { Shred } from '../data/models'
 import type { TaskNotice } from '../composables/useShredder'
 import { validShredTime, workBlock, shredStatus, shredOptions, sortedShreds } from '../utils/work-block'
@@ -20,6 +20,21 @@ const ends = computed(() => shredOptions(range.value, startTime.value || starts.
 const timed = computed(() => !!startTime.value || !!endTime.value)
 const next = (item: Shred) => item.completed ? 'open' : range.value && !item.inProgress ? 'inProgress' : 'completed'
 const { preferences } = usePreferences()
+const confettiId = useId()
+const confettiKey = 'nectellar:confetti-visible'
+const confettiVisible = useState(confettiKey, () => true)
+onMounted(() => {
+  try {
+    const saved = localStorage.getItem(confettiKey)
+    if (saved === 'true' || saved === 'false') confettiVisible.value = saved === 'true'
+  } catch { /* Keep the in-memory preference when storage is unavailable. */ }
+})
+function toggleConfetti() {
+  confettiVisible.value = !confettiVisible.value
+  try {
+    localStorage.setItem(confettiKey, String(confettiVisible.value))
+  } catch { /* The toggle still works for this session. */ }
+}
 const { t: orbitText } = useOrbitText()
 const { t } = useShredderText()
 const title = ref('')
@@ -112,8 +127,17 @@ async function toggle(item: Shred) {
 <template>
   <div class="shredder-checks">
     <template v-for="(items, index) in groups" :key="index">
-      <h4 v-if="index && items.length">CONFETTI</h4>
-      <ul v-if="items.length" :class="index ? 'confetti' : 'shreds'">
+      <h4 v-if="index && items.length" class="confetti-heading">
+        CONFETTI
+        <button type="button" class="confetti-toggle" :aria-expanded="confettiVisible" :aria-controls="confettiId"
+          :aria-label="preferences.language === 'ja' ? 'CONFETTIの表示切り替え' : 'Toggle CONFETTI'"
+          @click="toggleConfetti">
+          <Eye v-if="confettiVisible" aria-hidden="true" />
+          <EyeOff v-else aria-hidden="true" />
+        </button>
+      </h4>
+      <ul v-if="items.length" v-show="!index || confettiVisible" :id="index ? confettiId : undefined"
+        :class="index ? 'confetti' : 'shreds'">
         <li v-for="item in items" :key="item.id">
           <button type="button" role="checkbox" :aria-checked="item.inProgress ? 'mixed' : item.completed" :disabled="busy"
             :aria-label="item.title + ' · ' + t(shredStatus(item)) + ' → ' + t(next(item))" @click="toggle(item)">
