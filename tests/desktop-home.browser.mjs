@@ -40,6 +40,16 @@ for (const engine of [chromium, webkit]) {
     const toggle = page.locator('.desktop-launcher button')
     assert.ok((await toggle.boundingBox()).x + (await toggle.boundingBox()).width <= 800)
     await toggle.click()
+    const apps = page.locator('.desktop-all-apps')
+    await apps.click({position: {x: 5, y: 5}})
+    assert.ok(await apps.isVisible())
+    const language = page.locator('.language-control')
+    const label = await language.innerText()
+    const button = await language.boundingBox()
+    await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
+    await apps.waitFor({state: 'hidden'})
+    assert.equal(await language.innerText(), label)
+    await toggle.click()
     assert.equal(await page.locator('.rush-card').count(),12)
     await page.locator('.rush-handle').last().press('ArrowUp')
     await page.waitForFunction(()=>document.querySelectorAll('.rush-card')[8].dataset.rushId==='12')
@@ -56,6 +66,11 @@ for (const engine of [chromium, webkit]) {
     await toggle.click()
     assert.equal(await launcher.locator('a').last().innerText(),'Sample 12')
     await page.setViewportSize({ width: 1440, height: 900 })
+    assert.equal(await page.locator('.desk-day').count(),7)
+    await toggle.click()
+    const day = await page.locator('.desk-day-headings > button').first().boundingBox()
+    await page.mouse.click(day.x + day.width / 2, day.y + day.height / 2)
+    await apps.waitFor({state: 'hidden'})
     assert.equal(await page.locator('.desk-day').count(),7)
     assert.equal(await page.locator('.desk-all-day .desk-event').count(),1)
     await page.locator('.desk-task-list [data-task-id="2"] [data-task-select]').click()
@@ -197,23 +212,44 @@ for (const engine of [chromium, webkit]) {
     const dates = range.locator('strong')
     const initialRange = await dates.innerText()
     assert.match(initialRange, /2027/)
-    assert.ok(await range.evaluate(el => {
-      const [prev, date, next] = [...el.children].map(node => node.getBoundingClientRect())
-      return prev.right <= date.left && date.right <= next.left && prev.top < date.bottom &&
-        next.top < date.bottom && next.right <= el.closest('.desk-orbit').getBoundingClientRect().right &&
-        document.documentElement.scrollWidth <= innerWidth
-    }))
+    const checkLayout = async () => {
+      const bounds = await range.evaluate(el => {
+        const [prev, date, next] = [...el.children].map(node => node.getBoundingClientRect())
+        const calendar = document.querySelector('.desk-toolbar').getBoundingClientRect()
+        const controls = document.querySelector('.desk-controls').getBoundingClientRect()
+        return {
+          offset: (date.left + date.right - calendar.left - calendar.right) / 2,
+          fits: prev.right <= date.left && date.right <= next.left && prev.top < date.bottom &&
+            next.top < date.bottom && prev.left >= calendar.left && next.right <= calendar.right &&
+            (next.right <= controls.left || prev.top >= controls.bottom) &&
+            document.documentElement.scrollWidth <= innerWidth,
+        }
+      })
+      assert.ok(bounds.fits && Math.abs(bounds.offset) < 1, JSON.stringify({width: page.viewportSize().width, ...bounds}))
+    }
+    for (const width of [640, 680, 800, 1024, 1280, 1440]) {
+      await page.setViewportSize({width, height: 850})
+      await checkLayout()
+    }
     await range.locator('button').last().click()
     assert.notEqual(await dates.innerText(), initialRange)
     await range.locator('button').first().click()
     assert.equal(await dates.innerText(), initialRange)
     for (const mode of ['day','month']) {
       await view.selectOption(mode)
+      await checkLayout()
       const before = await dates.innerText()
       await range.locator('button').first().click()
       assert.notEqual(await dates.innerText(), before)
       await range.locator('button').last().click()
       assert.equal(await dates.innerText(), before)
+    }
+    await view.selectOption('week')
+    await language.click()
+    await page.waitForFunction(value => document.querySelector('.language-control').innerText !== value, label)
+    for (const width of [640, 800, 1024, 1440]) {
+      await page.setViewportSize({width, height: 850})
+      await checkLayout()
     }
     await page.screenshot({path:'.artifacts/desktop-'+engine.name()+'.png'})
     console.log(engine.name(), 'desktop workspace passed')

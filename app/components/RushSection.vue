@@ -410,6 +410,7 @@ onBeforeUnmount(() => {
         {{ preferences.language === 'ja' ? 'すべて' : 'All apps' }} <ChevronDown aria-hidden="true" />
       </button>
     </div>
+    <div v-if="launcher && allApps" class="desktop-rush-backdrop" aria-hidden="true" @click.stop="allApps = false" />
     <div v-show="expanded" :id="launcher ? 'desktop-all-apps' : undefined" :class="{ 'desktop-all-apps': launcher }">
       <div class="rush-heading">
         <div v-if="!launcher" class="rush-heading-label">

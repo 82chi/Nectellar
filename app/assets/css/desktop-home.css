@@ -22,8 +22,12 @@ body:has(.desktop-home) .header-content { padding-block: .55rem; }
 .desktop-launcher button svg { width: 1rem; height: 1rem; }
 .desktop-launches .rush-card-icon { width: 1.55rem; height: 1.55rem; border-radius: .4rem; }
 .desktop-launches .rush-card-icon :is(img,svg) { width: 1.2rem; height: 1.2rem; }
+.desktop-home .rush-section:has(.desktop-rush-backdrop) { z-index: 11; }
+.desktop-rush-backdrop { position: fixed; inset: 0; z-index: 1; }
+.desktop-launcher button[aria-expanded="true"] { position: relative; z-index: 2; }
 .desktop-all-apps {
   position: absolute;
+  z-index: 2;
   inset: 100% 0 auto auto;
   width: min(100%, 49rem);
   max-height: 70dvh;
@@ -37,7 +41,7 @@ body:has(.desktop-home) .header-content { padding-block: .55rem; }
 .desktop-all-apps .rush-actions { grid-column: 2; }
 .desktop-workspace { display: grid; grid-template-columns: minmax(0, 65fr) minmax(0, 35fr); }
 .desk-orbit, .desk-tasks { min-width: 0; }
-.desk-orbit { padding-right: 1rem; }
+.desk-orbit { padding-right: 1rem; container-type: inline-size; }
 .desk-tasks { padding-left: 1rem; border-left: 1px solid var(--input-line); }
 .desk-toolbar { justify-content: space-between; flex-wrap: wrap; min-height: 3.8rem; margin-bottom: .6rem; }
 .desk-toolbar h2, .desk-task-detail h3 { font: 700 clamp(1.45rem, 2.3vw, 2.25rem)/1.2 var(--display-font); }
@@ -47,7 +51,22 @@ body:has(.desktop-home) .header-content { padding-block: .55rem; }
 .desk-date-group { max-width: 100%; white-space: nowrap; }
 .desk-date-group .round-control { flex: none; }
 .desk-controls { margin-left: auto; }
-.desk-orbit .desk-toolbar { gap: .5rem; }
+/* Equal side tracks center the date on the calendar, independent of the controls. */
+.desk-orbit .desk-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: .5rem;
+}
+.desk-orbit .desk-toolbar h2 { justify-self: start; }
+@container (width < 55rem) {
+  .desk-orbit .desk-toolbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .desk-date-group { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+  .desk-controls { grid-column: 2; grid-row: 1; }
+}
+@container (width < 26rem) {
+  .desk-orbit .desk-toolbar h2 { font-size: 1.16rem; gap: .3rem; }
+  .desk-orbit .desk-toolbar h2 svg { width: 1.15rem; height: 1.15rem; }
+}
 @media (max-width: 780px) {
   .desk-date-group { gap: .15rem; }
   .desk-dates { font-size: .8rem; }
