@@ -41,7 +41,7 @@ function validatedEvent(event: OrbitEvent): OrbitEvent {
   return validatedInput(event)
 }
 
-function requireSnapshot(current: OrbitEvent | undefined, expected: OrbitEvent) {
+function requireSnapshot(current: OrbitEvent | undefined, expected: OrbitEvent): asserts current is OrbitEvent {
   const changed = (key: keyof OrbitEvent) => key === 'shreds'
     ? JSON.stringify(current?.shreds) !== JSON.stringify(expected.shreds)
     : current?.[key] !== expected[key]
@@ -79,14 +79,14 @@ export function createOrbitRepository(
       if (expected.sourceTaskId || !workBlock(expected.title)) throw new OrbitConflict()
       await database.mutateRecord('orbitEvents', expected.id, current => {
         requireSnapshot(current, expected)
-        const shreds = changeItems(expected, action, newId)
+        const shreds = changeItems(current, action, newId)
         const updatedAt = new Date(Math.max(now().getTime(), Date.parse(expected.updatedAt) + 1)).toISOString()
-        return [{ kind: 'put', record: { ...expected, shreds, updatedAt } }]
+        return [{ kind: 'put', record: { ...current, shreds, updatedAt } }]
       })
     },
     async update(expected: OrbitEvent, input: OrbitInput) {
       const updatedAt = new Date(Math.max(now().getTime(), Date.parse(expected.updatedAt) + 1)).toISOString()
-      const updated = validatedEvent({ ...input, shreds: expected.shreds, id: expected.id, createdAt: expected.createdAt, updatedAt })
+      const updated = validatedEvent({ ...input, shreds: expected.shreds?.map(item => ({ ...item })), id: expected.id, createdAt: expected.createdAt, updatedAt })
       await database.mutateRecord('orbitEvents', expected.id, current => {
         requireSnapshot(current, expected)
         return [{ kind: 'put', record: updated }]
@@ -106,7 +106,7 @@ export function createOrbitRepository(
         throw new OrbitValidationError('date')
       }
       const duration = dayDistance(expected.startDate, expected.endDate)
-      const copies = selected.map(startDate => createEvent({ ...expected, startDate, endDate: addDays(startDate, duration) }))
+      const copies = selected.map(startDate => createEvent({ ...expected, shreds: expected.shreds?.map(item => ({ ...item })), startDate, endDate: addDays(startDate, duration) }))
       await database.mutateRecord('orbitEvents', expected.id, current => {
         requireSnapshot(current, expected)
         return copies.map(record => ({ kind: 'add', record }))

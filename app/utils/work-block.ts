@@ -29,6 +29,10 @@ export type ShredAction = ({ title: string } & Times) | { id: string; completed:
   | { id: string; times: Times }
   | { id: string; title: string; previousTitle: string }
 
+export function sortedShreds(items: readonly Shred[]) {
+  return [...items].sort((a, b) => (a.startTime ?? '24:00').localeCompare(b.startTime ?? '24:00'))
+}
+
 export function shredStatus(item: Shred) {
   return item.completed ? 'completed' : item.inProgress ? 'inProgress' : 'open'
 }

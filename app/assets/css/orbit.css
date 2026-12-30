@@ -210,6 +210,8 @@ button.orbit-agenda-row:hover { background: var(--surface-soft); }
 }
 .orbit-dialog--work .orbit-dialog-header { position: sticky; top: 0; background: var(--surface-raised); }
 .orbit-dialog--work .shredder-checks { margin-top: 1rem; }
+.work-actions { margin-top: .8rem; flex-wrap: wrap; }
+.work-actions button { white-space: nowrap; }
 .orbit-dialog-content { display: grid; gap: .95rem; padding: .9rem; }
 .orbit-dialog-header { position: relative; z-index: 2; display: flex; align-items: center; gap: .45rem; }
 .orbit-dialog-header h2 { flex: 1; font-size: 1.07rem; font-weight: 700; }
@@ -231,7 +233,7 @@ button.orbit-agenda-row:hover { background: var(--surface-soft); }
   box-shadow: var(--shadow);
 }
 
-.orbit-menu-panel button { width: 100%; min-height: 2.75rem; padding: .45rem .6rem; border-radius: .5rem; text-align: start; }
+.orbit-menu-panel button { white-space: nowrap; width: 100%; min-height: 2.75rem; padding: .45rem .6rem; border-radius: .5rem; text-align: start; }
 .orbit-menu-panel button:hover { background: var(--surface-soft); }
 .orbit-danger { color: var(--error); }
 
@@ -469,8 +471,11 @@ button.orbit-agenda-row:hover { background: var(--surface-soft); }
 
 .desk-event .desk-work-item {
   position: absolute; display: flex; align-items: center; gap: .25rem;
-  inset-inline: .2rem; white-space: nowrap; line-height: 1.1;
+  padding-inline: .2rem; white-space: nowrap; line-height: 1.1;
+  height: 18px; overflow: hidden; font-size: .76rem;
 }
+.desk-work-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.desk-work-item.work-overflow { justify-content: center; padding: 0; font-size: .7rem; }
 .desk-work-item .shredder-state { width: .72rem; height: .72rem; border-width: 1px; }
 
 .orbit-view { margin-left: auto; border: 1px solid var(--line); border-radius: .85rem; padding: .5rem; background: var(--surface); }

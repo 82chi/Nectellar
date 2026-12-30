@@ -64,7 +64,7 @@ function cancelEdit() {
 
 async function save(remove = false) {
   if (busy.value || !original.value || original.value.deletedAt || (!remove && (!dirty.value || blocksTitleSubmit()))) return
-  if (remove && !window.confirm(t('confirmDelete'))) return
+  if (remove && !window.confirm(t('confirmDelete') + '\n' + task.title)) return
   busy.value = true
   await store.finishMemo(task.id)
   if (store.memoFailed(task.id)) {
@@ -110,11 +110,35 @@ function resizeNotes(event: PointerEvent) {
   if (resize?.pointer === event.pointerId) setHeight(resize.height + event.clientY - resize.y)
 }
 
+const notes = useTemplateRef('notes')
+let observer: ResizeObserver | undefined
+let width = 0
+function fitMemo() {
+  const field = notes.value
+  if (!field || desktop || getComputedStyle(field).resize !== 'none') return
+  const scroll = field.scrollTop
+  field.style.height = '0px'
+  field.style.height = field.scrollHeight + field.offsetHeight - field.clientHeight + 'px'
+  field.scrollTop = scroll
+}
+
+onMounted(() => {
+  if (desktop || !notes.value) return
+  observer = new ResizeObserver(([entry]) => {
+    if (!entry || entry.contentRect.width === width) return
+    width = entry.contentRect.width
+    fitMemo()
+  })
+  observer.observe(notes.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+
 // Vue keeps the native composition buffer intact while the desktop clock updates.
 const memo = computed({
   get: () => store.memoText(task),
   set: (value: string) => store.saveMemo(task, value),
 })
+watch(memo, fitMemo, { flush: 'post' })
 </script>
 
 <template>
@@ -149,7 +173,10 @@ const memo = computed({
         <div :class="{ 'desk-note-box': desktop }">
           <textarea
             :id="desktop ? 'desktop-notes' : 'shredder-task-memo'"
+            ref="notes"
             v-model="memo"
+            :class="{ 'auto-memo': !desktop }"
+            @input="fitMemo"
             :style="desktop ? { height: height + 'px' } : undefined"
             name="shredder-task-memo"
             rows="4"
@@ -184,7 +211,7 @@ const memo = computed({
       <button type="button" class="text-control shredder-danger" :disabled="busy" @click="save(true)">{{ t('delete') }}</button>
       <button v-if="!editing" type="button" class="text-control" :disabled="busy" @click="editing = true">{{ t('edit') }}</button>
       <button v-else-if="desktop" type="button" class="text-control" :disabled="busy" @click="cancelEdit">{{ t('cancel') }}</button>
-      <NuxtLink v-else class="text-control shredder-cancel" :to="back">{{ t('cancel') }}</NuxtLink>
+      <NuxtLink v-else class="text-control shredder-cancel" :to="back">{{ t(dirty ? 'cancel' : 'return') }}</NuxtLink>
       <button v-if="editing" type="submit" class="primary-control" :disabled="busy || !dirty">{{ t(busy ? 'saving' : 'save') }}</button>
     </div>
   </form>

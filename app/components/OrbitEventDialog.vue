@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { copyMessages } from '../i18n/copy'
+import { workTasksCopyText } from '../utils/copy-text'
 import { displayColor, workBlock } from '../utils/work-block'
 import type { ShredAction } from '../utils/work-block'
 import type { useShredder, TaskNotice } from '../composables/useShredder'
@@ -13,6 +15,7 @@ import { isDateKey, monthStart } from '../utils/orbit-dates'
 const props = defineProps<{ refresh: () => Promise<void>; tasks: ReturnType<typeof useShredder>; event?: OrbitEvent; slot?: Pick<OrbitInput, 'startDate' | 'endDate' | 'startTime' | 'endTime'>; date: string; today: string }>()
 const emit = defineEmits<{ close: []; saved: []; conflict: [] }>()
 const { t, format, time } = useOrbitText()
+const { preferences } = usePreferences()
 const dialog = useTemplateRef('eventDialog')
 const heading = useTemplateRef('dialogHeading')
 const mode = ref<'detail' | 'edit' | 'duplicate' | 'delete'>(props.event ? 'detail' : 'edit')
@@ -237,19 +240,18 @@ function remove() {
 </script>
 
 <template>
-  <dialog ref="eventDialog" class="settings-dialog orbit-dialog" :class="{ 'orbit-dialog--form': mode === 'edit', 'orbit-dialog--work': mode === 'detail' && work }" aria-labelledby="orbit-dialog-heading" @cancel.prevent="dismiss">
+  <dialog ref="eventDialog" class="settings-dialog orbit-dialog" :class="{ 'orbit-dialog--form': mode === 'edit', 'orbit-dialog--work': mode === 'detail' && work }" aria-labelledby="orbit-dialog-heading" @cancel.prevent="dismiss" @click.self="dismiss">
     <div class="orbit-dialog-content">
       <div class="orbit-dialog-header">
         <h2 id="orbit-dialog-heading" ref="dialogHeading" tabindex="-1" autofocus>{{ title }}</h2>
-        <details v-if="mode === 'detail' && event" class="orbit-menu">
+        <CopyTextAction v-if="mode === 'detail' && event && work" icon-feedback
+          :label="copyMessages[preferences.language].tasks" :get-text="() => workTasksCopyText(event!, preferences.language)" />
+        <details v-else-if="mode === 'detail' && event" class="orbit-menu">
           <summary class="round-control" :aria-label="t('actions')"><Ellipsis aria-hidden="true" /></summary>
-          <div v-if="!event.sourceTaskId" class="orbit-menu-panel">
+          <div class="orbit-menu-panel">
             <button type="button" @click="mode = 'duplicate'">{{ t('copyEvent') }}</button>
             <button type="button" @click="mode = 'edit'">{{ t('edit') }}</button>
             <button type="button" class="orbit-danger" @click="mode = 'delete'">{{ t('delete') }}</button>
-          </div>
-          <div v-else class="orbit-menu-panel">
-            <button type="button" @click="dismiss">{{ t('close') }}</button>
           </div>
         </details>
         <button class="round-control" type="button" :aria-label="t('close')" :disabled="saving" @click="dismiss"><X aria-hidden="true" /></button>
@@ -267,6 +269,11 @@ function remove() {
         <div v-else-if="event.memo" class="orbit-memo">
           <h4>{{ t('memo') }}</h4>
           <p>{{ event.memo }}</p>
+        </div>
+        <div v-if="work && !event.sourceTaskId" class="dialog-actions work-actions">
+          <button type="button" class="text-control" @click="mode = 'duplicate'">{{ t('copyEvent') }}</button>
+          <button type="button" class="text-control" @click="mode = 'edit'">{{ t('edit') }}</button>
+          <button type="button" class="text-control orbit-danger" @click="mode = 'delete'">{{ t('delete') }}</button>
         </div>
       </div>
 

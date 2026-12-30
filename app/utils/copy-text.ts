@@ -4,6 +4,7 @@ import { copyMessages } from '../i18n/copy.ts'
 import { ja as orbitJa, en as orbitEn } from '../i18n/orbit.ts'
 import { ja as taskJa, en as taskEn } from '../i18n/shredder.ts'
 import { addDays, compareEvents, isDateKey, lastOccupiedDay } from './orbit-dates.ts'
+import { sortedShreds, shredStatus } from './work-block.ts'
 import { activeTasks, byDate } from './shredder.ts'
 
 export interface CopyDateRange {
@@ -44,6 +45,22 @@ export function orbitCopyText(events: readonly OrbitEvent[], language: Language,
     })
   const scope = range ? range.start + copy.dateSeparator + range.end : copy.all
   return [copy.eventList, copy.scope + scope, '', entries.length ? entries.join('\n') : copy.noEvents].join('\n')
+}
+
+export function workTasksCopyText(event: OrbitEvent, language: Language) {
+  const copy = copyMessages[language]
+  const labels = language === 'ja' ? taskJa : taskEn
+  const items = sortedShreds(event.shreds ?? [])
+  const groups = [items.filter(item => !item.completed), items.filter(item => item.completed)]
+  const rows = groups.flatMap((group, index) => {
+    if (!group.length) return []
+    const lines = group.map(item => {
+      const time = item.startTime ? item.startTime + copy.dateSeparator + item.endTime : copy.unset
+      return [time, line(item.title), labels[shredStatus(item)]].join(copy.separator)
+    })
+    return index ? ['', 'CONFETTI', ...lines] : lines
+  })
+  return [event.startDate + copy.separator + event.title, ...(rows.length ? rows : [copy.noTasks])].join('\n')
 }
 
 export function shredderCopyText(tasks: readonly ShredderTask[], language: Language): string {

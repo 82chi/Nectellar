@@ -30,9 +30,19 @@ export function dayLayout(events: readonly OrbitEvent[], date: string) {
     const finish = event.endDate === date && event.endTime ? minutes(event.endTime) : dayMinutes
     return { event, start, finish, lane: 0, lanes: 1 }
   }).sort((a, b) => a.start - b.start || a.finish - b.finish)
-  let group: typeof rows = []
+  assignLanes(rows)
+  return rows
+}
+
+export function assignLanes<T extends { start: number; finish: number; lane: number; lanes: number }>(rows: T[]) {
+  const groups: T[][] = []
+  let group: T[] = []
   let ends: number[] = []
-  const finishGroup = () => { for (const row of group) row.lanes = ends.length }
+  const finishGroup = () => {
+    if (!group.length) return
+    for (const row of group) row.lanes = ends.length
+    groups.push(group)
+  }
   for (const row of rows) {
     if (ends.every(end => end <= row.start)) {
       finishGroup()
@@ -45,7 +55,7 @@ export function dayLayout(events: readonly OrbitEvent[], date: string) {
     group.push(row)
   }
   finishGroup()
-  return rows
+  return groups
 }
 
 export function dragOffset(fromDate: string, fromMinute: number, toDate: string, toMinute: number) {

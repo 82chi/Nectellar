@@ -2,7 +2,7 @@
 import { Clock3 } from '@lucide/vue'
 import type { Shred } from '../data/models'
 import type { TaskNotice } from '../composables/useShredder'
-import { validShredTime, workBlock, shredStatus, shredOptions } from '../utils/work-block'
+import { validShredTime, workBlock, shredStatus, shredOptions, sortedShreds } from '../utils/work-block'
 import type { ShredAction } from '../utils/work-block'
 
 const { parent, change } = defineProps<{
@@ -28,10 +28,10 @@ const busy = ref(false)
 const error = ref<TaskNotice | null>(null)
 const input = useTemplateRef<HTMLInputElement[]>('input')
 const renameField = useTemplateRef<HTMLInputElement[]>('renameField')
-const groups = computed(() => [
-  parent.shreds?.filter(item => !item.completed) ?? [],
-  parent.shreds?.filter(item => item.completed) ?? [],
-])
+const groups = computed(() => {
+  const sorted = sortedShreds(parent.shreds ?? [])
+  return [sorted.filter(item => !item.completed), sorted.filter(item => item.completed)]
+})
 useUpdateGuard(computed(() => busy.value || !!title.value || !!editing.value || !!rename.value))
 
 function reset() {

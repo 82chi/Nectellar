@@ -172,6 +172,92 @@ for (const mobile of [false, true]) {
     await view.selectOption('day')
     await block.click()
     assert.match(await modal.locator('.confetti .shred-label').innerText(), /Finished/)
+    const addItem = async (name, start, end) => {
+      await add.click()
+      await modal.locator('.shred-add input').fill(name)
+      if (start) {
+        await fields.first().selectOption(start)
+        await fields.last().selectOption(end)
+      }
+      await add.click()
+      await modal.locator('.shred-label').filter({hasText:name}).waitFor()
+    }
+    await addItem('Last')
+    await addItem('Later', '13:00', '14:00')
+    await addItem('First', '12:15', '13:15')
+    await addItem('Second', '12:15', '13:15')
+    await addItem('End')
+    const titles = await modal.locator('.shreds .shred-label').allTextContents()
+    assert.deepEqual(titles.map(text=>text.trim().split(/\s+/).at(-1)),['First','Second','Later','Last','End'])
+    assert.equal(await modal.locator('.confetti .shred-label').count(),1)
+    assert.equal(await modal.locator('.orbit-menu').count(),0)
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {value:{writeText: text => {window.copied = text}}}))
+    await modal.locator('.copy-trigger').click()
+    const copied = await page.evaluate(() => window.copied)
+    assert.match(copied, /First[\s\S]*Second[\s\S]*Later[\s\S]*Last[\s\S]*End[\s\S]*CONFETTI[\s\S]*Finished/)
+    assert.equal(await block.count(),1)
+    const duplicate = modal.locator('.work-actions button').first()
+    assert.ok(await duplicate.evaluate(el=>el.scrollWidth<=el.clientWidth && getComputedStyle(el).whiteSpace==='nowrap'))
+    await duplicate.click()
+    await modal.locator('.orbit-copy-hint').waitFor()
+    await modal.locator('.dialog-actions button').first().click()
+    await modal.locator('.work-actions').waitFor()
+    await page.mouse.click(5,5)
+    await modal.waitFor({state:'hidden'})
+    for (const mode of ['day','week']) {
+      await view.selectOption(mode)
+      await block.locator('.desk-work-item').first().waitFor()
+      if (mode==='week' && mobile) {
+        await block.locator('.work-overflow').waitFor()
+        assert.match(await block.locator('.work-overflow').innerText(),/\+4/)
+      } else if (mode==='day') {
+        const positions = await block.locator('.desk-work-item').evaluateAll(nodes=>nodes.map(node=>{
+          const {top,left,right,bottom} = node.getBoundingClientRect()
+          return {top,left,right,bottom}
+        }))
+        assert.equal(positions.length,4)
+        assert.equal(positions[0].top,positions[1].top)
+        assert.ok(positions[0].left < positions[1].left)
+        for (const [i,a] of positions.entries()) {
+          for (const b of positions.slice(i+1)) {
+            assert.ok(a.right<=b.left+.1 || b.right<=a.left+.1 || a.bottom<=b.top || b.bottom<=a.top)
+          }
+        }
+      }
+    }
+    await block.click()
+    assert.equal(await modal.locator('.shred-label').count(),6)
+    await modal.locator('.orbit-dialog-header > button').click()
+    await page.goto(base+'/tasks')
+    await page.locator('.shredder-title').click()
+    const text = 'Wrap '.repeat(260)
+    await note.fill(text)
+    await page.locator('.shredder-memo-status').filter({hasText:/端末に保存済み|Saved on this device/}).waitFor()
+    if (mobile) {
+      const size = await note.evaluate(el => {
+        const style = getComputedStyle(el)
+        return {lines: (el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom))/parseFloat(style.lineHeight),
+          overflow:el.scrollHeight > el.clientHeight, resize:style.resize}
+      })
+      assert.ok(Math.abs(size.lines-15)<.1 && size.overflow && size.resize==='none', JSON.stringify(size))
+    }
+    await page.locator('.shredder-cancel').click()
+    await page.locator('.shredder-title').click()
+    assert.equal(await note.inputValue(),text)
+    await page.locator('.shredder-memo-status').filter({hasText:/端末に保存済み|Saved on this device/}).waitFor()
+    for (const accept of [false,true]) {
+      const confirmation = page.waitForEvent('dialog').then(dialog => {
+        assert.match(dialog.message(),/W1900-2300/)
+        return accept ? dialog.accept() : dialog.dismiss()
+      })
+      await page.locator('.shredder-danger').click()
+      await confirmation
+      if (!accept) assert.equal(await note.inputValue(), text)
+    }
+    await page.waitForURL('**/tasks')
+    await page.reload()
+    await page.locator('.shredder-quick-add input:enabled').waitFor()
+    assert.equal(await page.locator('.shredder-title').count(),0)
     console.log(mobile?'WebKit phone':'Chrome PC', 'W block, time validation, linked checks, memo and direct event passed')
   } finally { await browser.close() }
 }
